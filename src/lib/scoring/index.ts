@@ -4,6 +4,7 @@ import { AiError } from "@/lib/ai/errors";
 import { fitFromAnswers, type PostingFit } from "@/lib/fit";
 
 import { loadScoringConfig, type ScoringConfig } from "./config";
+import { enforceExplicitLanguageLevels } from "./language-requirements";
 import { SCORING_MODELS } from "./models";
 import type { ScoringPosting, ScoringProfile } from "./questions";
 import type { Scorer } from "./scorers";
@@ -33,7 +34,8 @@ export async function loadPostingScorer(): Promise<PostingScorer> {
   const answer = await SCORING_MODELS[config.scorer].load(config);
   return async (posting, profile, signal) => {
     const { answers, scoredWith } = await answer(posting, profile, signal);
-    return { data: fitFromAnswers(answers), scoredWith };
+    const checked = enforceExplicitLanguageLevels(answers, profile.data.languages);
+    return { data: fitFromAnswers(checked), scoredWith: checked === answers ? scoredWith : `${scoredWith} + language-level-guard@1` };
   };
 }
 

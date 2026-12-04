@@ -100,6 +100,29 @@ describe("loadPostingScorer (E25)", () => {
     expect(scoreWithJev).not.toHaveBeenCalled();
   });
 
+  it("downgrades a model-covered explicit German CEFR requirement when the recorded level is lower", async () => {
+    const provider = new MockProvider({
+      reply: () => ({
+        requirements: [{ line: 0, kind: "must", covered: true, evidence: "German listed", skill: "German" }],
+        work: { level: 3, reason: "" },
+        extra: { level: 3, reason: "" },
+        education: { level: 2, reason: "" },
+        seniority: { fit: "fits", reason: "" },
+        location: { fit: "fits", reason: "" },
+        thin: false,
+      }),
+    });
+    state.provider = provider;
+    const score = await loadPostingScorer();
+    const { data, scoredWith } = await score(
+      { ...posting, description: "Deutschkenntnisse mindestens B2" },
+      { ...profile, data: { ...profile.data, languages: [{ id: "de", name: "Deutsch", level: "B1" }] } },
+      signal,
+    );
+    expect(data.breakdown?.requirements[0]).toMatchObject({ covered: false, evidence: null, mustHave: true });
+    expect(scoredWith).toContain("language-level-guard@1");
+  });
+
   it("fails with what's missing", async () => {
     state.aiReady = false;
     await expect(loadPostingScorer()).rejects.toThrow(new AiError("config", "Choose an AI provider in Settings → AI provider first."));
