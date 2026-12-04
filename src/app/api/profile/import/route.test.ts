@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { isAiConfigured } from "@/lib/ai/config";
 import { getSession } from "@/lib/auth/session";
+import { connectorSince } from "@/lib/connector/oauth";
+import { keepResumeImportSource } from "@/lib/connector/resume-import";
 import { discardProfileImports } from "@/lib/jobs/import-profile";
 import { startJob } from "@/lib/jobs/runner";
 import { RESUME_MESSAGES } from "@/lib/resume-text";
@@ -11,6 +13,9 @@ import { docxWith } from "@/test/resume-files";
 import { POST } from "./route";
 
 vi.mock("@/lib/auth/session", () => ({ getSession: vi.fn() }));
+vi.mock("@/lib/connector/oauth", () => ({ connectorSince: vi.fn(async () => null) }));
+vi.mock("@/lib/connector/resume-import", () => ({ keepResumeImportSource: vi.fn(async () => "source-1") }));
+vi.mock("@/lib/profiles", () => ({ profileNamed: vi.fn(async () => ({ id: "p1" })) }));
 vi.mock("@/lib/ai/config", () => ({ isAiConfigured: vi.fn(async () => true) }));
 vi.mock("@/lib/jobs/runner", () => ({ startJob: vi.fn(async () => "job-1"), defineJob: (definition: unknown) => definition }));
 vi.mock("@/lib/jobs/import-profile", async (importOriginal) => ({
@@ -18,9 +23,9 @@ vi.mock("@/lib/jobs/import-profile", async (importOriginal) => ({
   discardProfileImports: vi.fn(async () => {}),
 }));
 
-const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+const post = (body: BodyInit, headers: Record<string, string> = {}, query = "") =>
   POST(
-    new NextRequest("http://localhost:3000/api/profile/import", {
+    new NextRequest(`http://localhost:3000/api/profile/import${query}`, {
       method: "POST",
       body,
       headers: { origin: "http://localhost:3000", host: "localhost:3000", ...headers },
@@ -72,6 +77,18 @@ describe("POST /api/profile/import (E4-10)", () => {
     const response = await post(Buffer.from(resume), { "content-length": String(6 * 1024 * 1024) });
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ error: RESUME_MESSAGES.tooBig });
+  });
+
+  it("prepares a source without an internal AI provider when MCP is enabled", async () => {
+    vi.mocked(connectorSince).mockResolvedValueOnce("2026-12-04T00:00:00.000Z");
+    const response = await post(Buffer.from(resume), {}, "?external=1&profile=p1");
+    expect(await response.json()).toEqual({ sourceId: "source-1" });
+    expect(keepResumeImportSource).toHaveBeenCalledWith(expect.stringContaining("Led the redesign"), "p1");
+    expect(startJob).not.toHaveBeenCalled();
+  });
+
+  it("rejects an external source when MCP is disabled", async () => {
+    expect((await post(Buffer.from(resume), {}, "?external=1&profile=p1")).status).toBe(409);
   });
 
   it("asks for an AI provider first", async () => {

@@ -20,7 +20,7 @@ const dates = {
   endMonth: z.number().int().nullable(),
   current: z.boolean(),
 };
-const answerSchema = z.object({
+export const answerSchema = z.object({
   basics: z.object({
     name: text,
     headline: text,
@@ -108,7 +108,7 @@ const LITERAL_BASICS: ReadonlySet<BasicsField> = new Set(["name", "email", "phon
  * known levels, every name looked up in the resume, and basics that the file
  * says. What's dropped is listed in `leftOut` (#371).
  */
-function checkedProfile(answer: z.infer<typeof answerSchema>, resume: string, today: Date): ImportedProfile {
+export function checkedProfile(answer: z.infer<typeof answerSchema>, resume: string, today: Date): ImportedProfile {
   const haystack = normalized(resume);
   const inResume = (value: string) => !value.trim() || haystack.includes(normalized(value));
   const missing = (...values: string[]) => values.filter((value) => !inResume(value));

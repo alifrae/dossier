@@ -36,6 +36,8 @@ export function ProfileImport({
   profileName,
   needsLevels = false,
   aiReady,
+  connectorReady = false,
+  initialSourceId = null,
   provider,
   initialJobId,
   keptFor,
@@ -47,6 +49,8 @@ export function ProfileImport({
   /** Whether it has no levels yet (E24-3): the reading's guess is shown to confirm, and taken. */
   needsLevels?: boolean;
   aiReady: boolean;
+  connectorReady?: boolean;
+  initialSourceId?: string | null;
   provider: AiProvider;
   initialJobId: string | null;
   /** How long an unused reading is kept (Settings → Data and backups), e.g. "24 hours". */
@@ -56,6 +60,7 @@ export function ProfileImport({
 }) {
   const router = useRouter();
   const [jobId, setJobId] = useState(initialJobId);
+  const [sourceId, setSourceId] = useState(initialSourceId);
   const [revision, setRevision] = useState(0);
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -68,7 +73,7 @@ export function ProfileImport({
   const levels: LevelChoice = chosenLevels ?? guessed ?? { from: "", to: "" };
   const fileId = useId();
 
-  const phase = !jobId ? "choose" : job?.status === "DONE" && job.result ? "preview" : "reading";
+  const phase = sourceId ? "external" : !jobId ? "choose" : job?.status === "DONE" && job.result ? "preview" : "reading";
 
   // E11-3: each phase replaces the last one's controls, so focus goes to its heading.
   const area = useRef<HTMLDivElement>(null);
@@ -80,6 +85,7 @@ export function ProfileImport({
   }, [phase]);
 
   const follow = (id: string | null) => {
+    setSourceId(null);
     setJobId(id);
     const here = inGuide ? "/welcome?step=profile" : `/profile/import?profile=${profileId}`;
     router.replace(id ? `${here}&job=${id}` : here);
@@ -87,22 +93,29 @@ export function ProfileImport({
 
   // "Choose another file": the reading goes, with the resume's text.
   const startOver = () => {
-    if (jobId) void discardProfileImport({ jobId });
+    const id = jobId ?? sourceId;
+    if (id) void discardProfileImport({ jobId: id });
     follow(null);
   };
 
-  async function read() {
+  async function read(external = false) {
     if (!file) return toast("Choose your resume file first.");
     setUploading(true);
     try {
-      const response = await fetch("/api/profile/import", {
+      const endpoint = external ? `/api/profile/import?external=1&profile=${encodeURIComponent(profileId)}` : "/api/profile/import";
+      const response = await fetch(endpoint, {
         method: "POST",
         body: file,
         headers: { "content-type": file.type || "application/octet-stream" },
       });
-      const body = (await response.json().catch(() => null)) as { jobId?: string; error?: string } | null;
-      if (!response.ok || !body?.jobId) return toast(body?.error ?? messages.unexpected);
-      follow(body.jobId);
+      const body = (await response.json().catch(() => null)) as { jobId?: string; sourceId?: string; error?: string } | null;
+      if (!response.ok) return toast(body?.error ?? messages.unexpected);
+      if (external && body?.sourceId) {
+        setJobId(null);
+        setSourceId(body.sourceId);
+        router.replace(`/profile/import?profile=${encodeURIComponent(profileId)}&source=${encodeURIComponent(body.sourceId)}`);
+      } else if (body?.jobId) follow(body.jobId);
+      else toast(body?.error ?? messages.unexpected);
     } catch {
       toast(messages.offline);
     } finally {
@@ -137,7 +150,7 @@ export function ProfileImport({
       <div ref={area} className={inGuide ? "flex flex-col gap-6" : "flex max-w-[816px] flex-col gap-6 px-10 pb-20"}>
         {phase === "choose" && (
           <Card className="flex flex-col items-start gap-5">
-            {!aiReady && (
+            {!aiReady && !connectorReady && (
               <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
                 No AI provider is set up yet, so nothing can read the resume.{" "}
                 <Link href={inGuide ? "/welcome?step=ai" : "/settings?section=ai"} className="font-medium text-warning underline underline-offset-2">
@@ -166,6 +179,26 @@ export function ProfileImport({
             <Button aria-disabled={!aiReady || !file || uploading || undefined} onClick={() => void (aiReady && !uploading ? read() : undefined)}>
               {uploading ? "Sending…" : "Read my resume →"}
             </Button>
+            {connectorReady && !inGuide && (
+              <>
+                <Button variant="secondary" aria-disabled={!file || uploading || undefined} onClick={() => void (!uploading && file ? read(true) : undefined)}>
+                  Prepare for Claude Code or Codex
+                </Button>
+                <p className="text-meta text-muted">The file is read locally. Your connected agent receives the text, including contact details, only when you give it the generated prompt.</p>
+              </>
+            )}
+          </Card>
+        )}
+
+        {phase === "external" && sourceId && (
+          <Card className="flex flex-col items-start gap-4">
+            <h2 tabIndex={-1} className="font-serif text-section">Ready for your AI agent</h2>
+            <p className="text-sm text-muted">Copy this prompt into your authenticated Claude Code or Codex session with Dossier MCP enabled. Open the review link the agent returns. Nothing is imported until you approve it.</p>
+            <pre className="max-w-full whitespace-pre-wrap break-words rounded-control bg-surface px-3 py-2 text-sm">{`Using Dossier MCP, call get_resume_import with resume_id "${sourceId}". Extract only facts present in the resume, without translating or inventing. Call prepare_profile_import with that resume_id and the extracted facts, then give me the review link. Do not modify the profile directly.`}</pre>
+            <Button onClick={() => void navigator.clipboard.writeText(`Using Dossier MCP, call get_resume_import with resume_id "${sourceId}". Extract only facts present in the resume, without translating or inventing. Call prepare_profile_import with that resume_id and the extracted facts, then give me the review link. Do not modify the profile directly.`).then(() => toast("Prompt copied."), () => toast("Select and copy the prompt above."))}>
+              Copy agent prompt
+            </Button>
+            <Button variant="text" onClick={startOver}>Choose another file</Button>
           </Card>
         )}
 

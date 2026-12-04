@@ -41,7 +41,7 @@ describe("stored settings", () => {
       paper: "A4",
       dateFormat: "DAY_MONTH_YEAR",
       defaultTone: "WARM",
-      docLanguage: null,
+      docLanguage: "German",
       customLanguages: [],
       dailyNote: null,
       dailyNoteAi: true,
@@ -117,6 +117,11 @@ describe("stored settings", () => {
       notificationsDay: null,
       notifiedVersion: null,
     });
+  });
+
+  it("keeps English and the posting language selectable", () => {
+    expect(settingsFromRows([{ key: "docLanguage", value: "English" }]).docLanguage).toBe("English");
+    expect(settingsFromRows([{ key: "docLanguage", value: "__posting" }]).docLanguage).toBeNull();
   });
 
   it("reads back what it stores", () => {

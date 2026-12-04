@@ -134,6 +134,20 @@ The [wiki](https://github.com/AienTech/dossier/wiki) has what comes after instal
 
 Join [Dossier on Discord](https://discord.gg/4pfxADVSf9), where people looking for work help each other get hired: job markets country by country, honest resume feedback, interview practice, and help setting Dossier up. Bugs still go to [GitHub issues](https://github.com/AienTech/dossier/issues/new/choose), so they don't get lost.
 
+## German-first local workflow (fork)
+
+This fork defaults base resume headings and generated documents to German. Select English in Base resume's language control or Settings → Documents → Write documents in. The interface remains English. The posting-language option is still available.
+
+Use an authenticated Claude Code or Codex CLI as an MCP client, rather than routing consumer subscription credentials through Dossier's AI backend. In Settings → MCP connector, enable the connector and authorize the client through its own login flow. For local development at port 3000:
+
+```powershell
+claude mcp add --transport http dossier http://localhost:3000/api/mcp
+codex mcp add dossier --url http://localhost:3000/api/mcp
+codex mcp login dossier
+```
+
+In Profile → Import from a resume, upload a text-readable PDF and select Prepare for Claude Code or Codex. Copy the generated prompt into your authenticated agent; it reads the uploaded text with `get_resume_import` and stages the checked extraction with `prepare_profile_import`. Open the returned review link, compare with the original, then explicitly merge or replace. Alternatively the agent can stage a resume supplied directly in its chat. No separate API key is required for the MCP workflow; the agent provider receives the resume text. The built-in automatic reading and scheduled Job Agent still require their own configured AI provider. For searches, use `search_jobs` with `part_time_only: true`, check actual hours, score and save application drafts. Do not send applications automatically.
+
 ## Known limitations
 
 - **Desktop only:** made for a laptop or desktop browser, not for phones.

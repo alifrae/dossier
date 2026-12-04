@@ -161,7 +161,7 @@ const settingsSchema = z.object({
   dateFormat: z.enum(DateFormat).catch(DateFormat.DAY_MONTH_YEAR),
   defaultTone: z.enum(Tone).catch(Tone.WARM),
   /** Language for generated documents; null means "the posting's language" (SET-7). */
-  docLanguage: z.string().nullable().catch(null),
+  docLanguage: z.string().nullable().catch("German").transform((value) => value === "__posting" ? null : value),
   /** Languages added with "Other language…", kept in the list. */
   customLanguages: stringList.catch([]),
   fileNamePattern: z.string().catch("{name} – {company} – {doc}"),

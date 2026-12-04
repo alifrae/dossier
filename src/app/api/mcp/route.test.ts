@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/env", () => ({ env: { DOSSIER_SECRET: "s".repeat(40), DOSSIER_PASSWORD: "argon2id:m=19456,t=2,p=1:c2FsdA:aGFzaA" } }));
-const settings = vi.hoisted(() => ({ resumeSections: { order: [] as string[], off: [] as string[] }, connectorEnabledAt: "2026-10-23T09:00:00.000Z" as string | null }));
+const settings = vi.hoisted(() => ({ docLanguage: "German", resumeSections: { order: [] as string[], off: [] as string[] }, connectorEnabledAt: "2026-10-23T09:00:00.000Z" as string | null }));
 vi.mock("@/lib/settings-data", () => ({ loadSettings: async () => settings }));
 vi.mock("@/lib/profiles", () => ({
   loadProfileSettings: async () => settings,
@@ -103,8 +103,10 @@ describe("the Claude connector at /api/mcp (#221)", () => {
       "get_application",
       "get_posting",
       "get_profile",
+      "get_resume_import",
       "list_applications",
       "more_jobs",
+      "prepare_profile_import",
       "save_application",
       "save_job_scores",
       "search_jobs",
@@ -117,7 +119,7 @@ describe("the Claude connector at /api/mcp (#221)", () => {
     const { isError, text } = await tool("get_profile", {});
     expect(isError).toBe(false);
     const profile = JSON.parse(text) as Record<string, unknown>;
-    expect(profile).toMatchObject({ profile: "My profile", name: demoProfile().basics.name, link: "https://dossier.example/profile?profile=first" });
+    expect(profile).toMatchObject({ profile: "My profile", document_language: "German", name: demoProfile().basics.name, link: "https://dossier.example/profile?profile=first" });
     // With one profile, none are listed.
     expect(profile).not.toHaveProperty("profiles");
     expect(text).not.toContain(demoProfile().basics.email);
@@ -132,6 +134,12 @@ describe("the Claude connector at /api/mcp (#221)", () => {
     expect(JSON.parse(text)).toMatchObject({ search_id: "s1", searched: `product designer in ${city}`, link: "https://dossier.example/jobs?search=s1" });
     // Any level, as Find jobs leaves it: no experience at all, not "any".
     expect(searches.ran.at(-1)).not.toHaveProperty("experience");
+  });
+
+  it("passes the part-time filter to the search provider", async () => {
+    const { isError } = await tool("search_jobs", { keywords: "Buchhaltung", part_time_only: true });
+    expect(isError).toBe(false);
+    expect(searches.ran.at(-1)).toMatchObject({ partTimeOnly: true });
   });
 
   it("searches for an experience level, as Find jobs' Level does (public issue 100)", async () => {

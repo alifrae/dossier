@@ -62,7 +62,7 @@ export const writtenDetailsSchema = z.object({
   mode: z.string().max(100).default("").describe("e.g. Remote, Hybrid, On-site"),
   salary: z.string().max(200).default(""),
   deadline: z.iso.date().nullable().default(null),
-  language: z.string().max(60).default("English").describe("The language the documents are written in"),
+  language: z.string().max(60).default("German").describe("The language the documents are written in; use the preference returned by get_profile unless the user asks otherwise"),
 });
 
 export const writtenMatchSchema = z

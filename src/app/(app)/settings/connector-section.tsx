@@ -64,7 +64,7 @@ export function ConnectorSection({
     <>
       <SettingsSectionIntro title="MCP connector">
         Use Dossier from AI apps that speak MCP: Claude, in chats on claude.ai, in the Desktop and mobile apps and in its command-line app, or another app such as
-        n8n. They can search for jobs, read your profile and applications, and save the applications and fit scores they write. They never send or delete anything.
+        n8n or Codex. They can search for jobs, read your profile and applications, save drafts and fit scores, and prepare a resume import for your review. They never send applications or delete your profile.
       </SettingsSectionIntro>
 
       {inDesktopApp && (
@@ -117,12 +117,16 @@ export function ConnectorSection({
               In Claude&apos;s command-line app: <code className="font-mono text-label">claude mcp add --transport http dossier {address}</code>, then{" "}
               <code className="font-mono text-label">/mcp</code> to sign in.
             </p>
+            <p className="text-meta text-muted">
+              In Codex: <code className="font-mono text-label">codex mcp add dossier --url {address}</code>, then{" "}
+              <code className="font-mono text-label">codex mcp login dossier</code> to sign in.
+            </p>
             {!publicHttps && (
               <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
                 {local ? "This is a local address. " : "This address isn't HTTPS. "}
                 Claude on the web, Desktop and mobile, and apps in the cloud such as n8n Cloud, reach Dossier from their own servers, so they need a public HTTPS
                 address (set <code className="font-mono text-label">DOSSIER_PUBLIC_URL</code> if Dossier is reached at another one). Claude&apos;s command-line
-                app on the computer Dossier runs on can use this one.
+                app and Codex CLI on the computer Dossier runs on can use this one.
               </p>
             )}
           </Card>
@@ -131,7 +135,7 @@ export function ConnectorSection({
             <div className="flex flex-col gap-1.5">
               <h3 className="text-control font-medium">Other apps</h3>
               <p className="text-sm text-pretty text-muted">
-                After you allow an app, Dossier sends you back to the app&apos;s own address. Claude&apos;s are known; for any other app, add its address here
+                After you allow an app, Dossier sends you back to the app&apos;s own address. Claude&apos;s and Codex&apos;s loopback callbacks are supported; for any other app, add its address here
                 exactly as the app shows it (n8n calls it the OAuth Redirect URL). Whoever uses an app you add can read and change your Dossier through it.
               </p>
             </div>
@@ -172,7 +176,7 @@ export function ConnectorSection({
 
           <Card className="flex flex-col gap-3 text-sm text-pretty">
             <p>
-              What an app reads through the connector goes to whoever runs it. For Claude, that&apos;s Anthropic, with your Claude account, as anything in a chat:
+              A resume explicitly prepared for an agent contains the source text, including contact details. What an app reads through the connector goes to whoever runs it. For Claude, that&apos;s Anthropic, with your Claude account, as anything in a chat:
               your profile without its contact details, the postings and applications it works on, and your searches. Private notes and the letter&apos;s sender
               and signature stay out.{" "}
               <a href="https://github.com/AienTech/dossier/wiki/Connecting-Claude" target="_blank" rel="noopener noreferrer" className={LINK}>
