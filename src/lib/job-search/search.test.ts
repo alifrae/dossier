@@ -34,6 +34,8 @@ describe("search in the URL", () => {
     const query = { ...EMPTY_QUERY, keywords: "Buchhaltung", country: "de", partTimeOnly: true };
     const href = searchHref(query);
     expect(href).toContain("partTime=1");
+    const reviewed = { ...query, minWeeklyHours: 20, maxWeeklyHours: 30, unverifiedOnly: true };
+    expect(queryFromParams(Object.fromEntries(new URL(searchHref(reviewed), "https://example.test").searchParams))).toEqual(reviewed);
     expect(queryFromParams(Object.fromEntries(new URL(href, "https://example.test").searchParams))).toEqual(query);
     expect(searchQuerySchema.parse(query)).toEqual(query);
     expect(searchQuerySchema.parse(EMPTY_QUERY)).toEqual(EMPTY_QUERY);

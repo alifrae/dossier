@@ -11,6 +11,7 @@ import type { PortalFields } from "@/lib/portals/engine";
 import type { RequestContext } from "./adapter";
 import { cached, remember } from "./cache";
 import { JobSearchError, jobSearchError } from "./errors";
+import { eligiblePage } from "./eligibility";
 import { fitsExperience } from "./experience";
 import { postingKey, type FoundPosting, type JobSource, type SearchPage, type SearchQuery } from "./search";
 import { sourceCovers } from "./sources";
@@ -54,14 +55,16 @@ export async function searchPostings(
   const adapter = adapterFor(source);
   // The fields are in the key as a digest, so a changed list of boards asks again.
   const fieldsDigest = createHash("sha256").update(JSON.stringify(credentials)).digest("hex").slice(0, 16);
-  const key = `search:${source}@${portalVersion(source)}:${fieldsDigest}:${JSON.stringify(query)}:${next ?? ""}`;
+  // Local review and weekly-hours limits do not change the provider request.
+  const providerQuery = { ...query, unverifiedOnly: undefined, minWeeklyHours: undefined, maxWeeklyHours: undefined };
+  const key = `search:${source}@${portalVersion(source)}:${fieldsDigest}:${JSON.stringify(providerQuery)}:${next ?? ""}`;
   const hit = cached<SearchPage>(key);
-  if (hit) return hit;
-  const found = await logged(() => adapter.search(query, credentials, next, context));
-  // Postings clearly for another level go (public issue 59); ones that don't say stay.
-  const page = { ...found, postings: found.postings.filter((posting) => fitsExperience(posting, query)) };
-  remember(key, page);
-  return page;
+  const found = hit ?? await logged(() => adapter.search(query, credentials, next, context));
+  if (!hit) remember(key, found);
+  // Recheck age even on a cached page. One validation path for GUI, MCP and Agent.
+  const { postings, note } = eligiblePage(found.postings.filter((posting) => fitsExperience(posting, query)), query, found.eligibilityEvidence);
+  const combined = [found.note, note, query.country !== "de" && query.place && query.radiusKm !== null && !query.remoteOnly ? "Local radius validation is currently available only for Germany; verify the portal's distance." : undefined].filter(Boolean).join(" ");
+  return { postings, next: found.next, ...(combined ? { note: combined } : {}) };
 }
 
 /** The whole text of a posting: its own description when that's complete, else fetched; null when it can't be had. */

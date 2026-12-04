@@ -4,6 +4,7 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 import { cached, remember } from "@/lib/job-search/cache";
 import { jobSearchError, JobSearchError, type ErrorInfo } from "@/lib/job-search/errors";
+import type { EligibilityEvidence } from "@/lib/job-search/eligibility";
 import { readLimited } from "@/lib/job-search/http";
 import { workableFrom } from "@/lib/job-search/regions";
 import { EMPTY_QUERY, experienceAskedFor, experienceRangeAskedFor, POSTED_WITHIN, safeLink, type FoundPosting, type SearchPage, type SearchQuery } from "@/lib/job-search/search";
@@ -303,7 +304,7 @@ function fitsLocally(posting: FoundPosting, query: SearchQuery, now: Date): bool
   const haystack = ` ${normal([posting.title, posting.company].join(" "))} `;
   if (!normal(query.keywords).split(" ").filter(Boolean).every((word) => haystack.includes(` ${word}`))) return false;
   if (query.remoteOnly && posting.remote !== true) return false;
-  if (query.place && posting.remote !== true && !normal(posting.place).includes(normal(query.place))) return false;
+  if (query.place && !(query.country === "de" && query.radiusKm !== null) && posting.remote !== true && !normal(posting.place).includes(normal(query.place))) return false;
   // "USA only", "Berlin, Germany": a posting that names other places isn't one to apply for from here.
   if (query.country && !workableFrom(posting.place, query.country)) return false;
   const days = POSTED_WITHIN.find((option) => option.value === query.postedWithin)?.days;
@@ -365,6 +366,35 @@ function namesOf(names: readonly string[]): string {
 export function portalAdapter(config: PortalConfig, { guarded = false }: { guarded?: boolean } = {}): PortalAdapter {
   const info = errorInfo(config);
 
+  /** Built-in provider's explicit metadata; do not treat the requested filter as evidence. */
+  function evidenceOf(item: unknown): EligibilityEvidence {
+    const result: EligibilityEvidence = {};
+    if (config.id === "JSEARCH" || config.id === "ADZUNA") {
+      const raw = config.id === "JSEARCH" ? (at(item, "job_employment_types") ?? at(item, "job_employment_type")) : at(item, "contract_time");
+      const type = (Array.isArray(raw) ? raw.join(" ") : typeof raw === "string" ? raw : "").toLowerCase().replace(/[_-]/g, " ");
+      const part = /\bpart\s*time\b/.test(type), full = /\bfull\s*time\b/.test(type);
+      if (part || full) result.employment = part && full ? "both" : part ? "part" : "full";
+      const lat = at(item, config.id === "JSEARCH" ? "job_latitude" : "latitude");
+      const lon = at(item, config.id === "JSEARCH" ? "job_longitude" : "longitude");
+      if (typeof lat === "number" && typeof lon === "number" && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && !(lat === 0 && lon === 0)) result.coordinates = [lat, lon];
+    } else if (config.id === "ARBEITSAGENTUR") {
+      const full = at(item, "arbeitszeitVollzeit"), part = at(item, "arbeitszeitTeilzeit");
+      if (part === true) result.employment = full === true ? "both" : "part";
+      else if (full === true && part === false) result.employment = "full";
+    }
+    if (config.kind === "jobposting") {
+      const expiration = at(item, "validThrough");
+      if (typeof expiration === "string" && Number.isFinite(Date.parse(expiration))) {
+        result.expiresAt = /^\d{4}-\d{2}-\d{2}$/.test(expiration) ? expiration + "T23:59:59Z" : expiration;
+      }
+      const raw = at(item, "employmentType");
+      const type = (Array.isArray(raw) ? raw.join(" ") : typeof raw === "string" ? raw : "").toLowerCase().replace(/[_-]/g, " ");
+      const part = /\bpart\s*time\b/.test(type), full = /\bfull\s*time\b/.test(type);
+      if (part || full) result.employment = part && full ? "both" : part ? "part" : "full";
+    }
+    return result;
+  }
+
   /** One answer's postings, read whole, and the page after it. */
   async function ask(url: URL, headers: Record<string, string>, values: TemplateValues, fields: PortalFields, context: PortalContext): Promise<SearchPage> {
     const answer = await answerOf(config, url, headers, reachOf(config, fields, context, guarded), context);
@@ -381,13 +411,18 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
 
     const seen = new Set<string>();
     const postings: FoundPosting[] = [];
+    const eligibilityEvidence: Record<string, EligibilityEvidence> = Object.create(null);
     for (const item of items) {
       const posting = postingOf(config, item, values);
       if (!posting || seen.has(posting.externalId)) continue;
       seen.add(posting.externalId);
       postings.push(posting);
+      if (config.kind === "jobposting" || values.partTimeOnly === "true" || (values.country === "de" && values.place && values.radiusKm)) {
+        const evidence = evidenceOf(item);
+        if (Object.keys(evidence).length) eligibilityEvidence[posting.externalId] = evidence;
+      }
     }
-    return { postings, next: nextOf(config.search.paging, data, items.length, values) };
+    return { postings, next: nextOf(config.search.paging, data, items.length, values), ...(Object.keys(eligibilityEvidence).length ? { eligibilityEvidence } : {}) };
   }
 
   /**
@@ -455,18 +490,19 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
     }
     const seen = new Set<string>();
     const postings = answers.flatMap((answer) => (answer.ok ? answer.page.postings : [])).filter((posting) => !seen.has(posting.externalId) && (seen.add(posting.externalId), true));
-    return { postings, next: null, unread };
+    const eligibilityEvidence = Object.assign(Object.create(null), ...answers.flatMap((answer) => answer.ok ? [answer.page.eligibilityEvidence ?? {}] : [])) as Record<string, EligibilityEvidence>;
+    return { postings, next: null, unread, ...(Object.keys(eligibilityEvidence).length ? { eligibilityEvidence } : {}) };
   }
 
   async function search(query: SearchQuery, fields: PortalFields, next: string | null, context: PortalContext = {}): Promise<SearchPage> {
     const values = { ...queryValues(query), ...pageValues(config.search.paging, next), ...fieldValues(config, fields), base: baseOf(config, fields, context) };
-    const { postings: found, next: following, unread } = config.search.each ? await forEach(values, fields, context) : { ...(await pageOf(values, fields, context)), unread: [] };
+    const { postings: found, next: following, unread, eligibilityEvidence } = config.search.each ? await forEach(values, fields, context) : { ...(await pageOf(values, fields, context)), unread: [] };
     const postings = config.search.localFilter ? found.filter((posting) => fitsLocally(posting, query, context.now ?? new Date())) : found;
     const notes = [
       ...(unread.length > 0 ? [`Couldn't read ${namesOf(unread)}.`] : []),
       ...(query.partTimeOnly && config.id !== "JSEARCH" && config.id !== "ADZUNA" ? ["This portal has no verified part-time filter; check the working hours."] : []),
     ];
-    return { postings, next: following, ...(notes.length ? { note: notes.join(" ") } : {}) };
+    return { postings, next: following, ...(notes.length ? { note: notes.join(" ") } : {}), ...(eligibilityEvidence ? { eligibilityEvidence } : {}) };
   }
 
   async function details(posting: FoundPosting, fields: PortalFields, context: PortalContext = {}): Promise<string | null> {

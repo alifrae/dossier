@@ -114,9 +114,24 @@ export function SearchFields({
       <Checkbox
         label="Part-time search"
         checked={value.partTimeOnly ?? false}
-        onChange={(event) => onChange({ partTimeOnly: event.target.checked || undefined })}
-        hint="Uses the native part-time filter on JSearch and Adzuna. Other portals may return full-time jobs; check the posting. On JSearch, this takes priority over the internship employment-type filter."
+        onChange={(event) => onChange(event.target.checked ? { partTimeOnly: true } : { partTimeOnly: undefined, minWeeklyHours: undefined, maxWeeklyHours: undefined })}
+        hint="Only confirmed part-time offers enter the eligible results. Unclear employment types are held for a separate review search."
       />
+      {value.partTimeOnly && (
+        <>
+          <Input label="Minimum hours/week" type="number" min={1} max={60} value={value.minWeeklyHours ?? ""} onChange={(event) => {
+            const n = Number(event.target.value);
+            onChange({ minWeeklyHours: Number.isInteger(n) && n >= 1 && n <= 60 ? n : undefined });
+          }} onBlur={onBlur} />
+          <Input label="Maximum hours/week" type="number" min={1} max={60} value={value.maxWeeklyHours ?? ""} onChange={(event) => {
+            const n = Number(event.target.value);
+            onChange({ maxWeeklyHours: Number.isInteger(n) && n >= 1 && n <= 60 ? n : undefined });
+          }} hint="Optional. Unknown or partially matching hours require review." onBlur={onBlur} />
+        </>
+      )}
+      {!onBlur && (
+        <Checkbox label="Unverified only (manual review)" checked={value.unverifiedOnly ?? false} onChange={(event) => onChange({ unverifiedOnly: event.target.checked || undefined })} hint="Separate review search for unclear dates, German locations or employment hours. Confirmed mismatches are still excluded." />
+      )}
       {value.experience && value.experience !== "any" && (
         <Select
           label="Up to"

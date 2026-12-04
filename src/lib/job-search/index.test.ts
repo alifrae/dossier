@@ -43,6 +43,32 @@ describe("searchPostings", () => {
     expect((await searchPostings("JSEARCH", ninja, query)).postings).toHaveLength(2);
   });
 
+  it("filters a provider page that ignores date, location and part-time constraints, and reuses it for review", async () => {
+    const template = jsearchV2Page.data.jobs[0];
+    const job = (id: string, place: string, type: string, posted: string | null) => ({
+      ...template, job_id: id, job_title: "Buchhalterin", job_location: place,
+      job_employment_type: type, job_posted_at_datetime_utc: posted, job_posted_at_timestamp: null,
+      job_latitude: null, job_longitude: null,
+    });
+    const recent = new Date(Date.now() - 86400000).toISOString();
+    const stale = new Date(Date.now() - 60 * 86400000).toISOString();
+    const requests = stubFetch(() => json({ ...jsearchV2Page, data: { jobs: [
+      job("local", "Kornwestheim", "Part-time", recent),
+      job("far", "Hamburg", "Part-time", recent),
+      job("stale", "Kornwestheim", "Part-time", stale),
+      job("full", "Kornwestheim", "Full-time", recent),
+      job("unknown", "Kornwestheim", "", recent),
+    ], cursor: "CURSOR-PAGE-2" } }));
+    const asked = { ...query, place: "Bietigheim-Bissingen", postedWithin: "month" as const, partTimeOnly: true };
+    const first = await searchPostings("JSEARCH", ninja, asked);
+    expect(first.postings.map((row) => row.externalId)).toEqual(["local"]);
+    expect(first.note).toContain("1 eligible, 1 unverified, 3 rejected");
+    expect(first.next).not.toBeNull();
+    const review = await searchPostings("JSEARCH", ninja, { ...asked, unverifiedOnly: true });
+    expect(review.postings.map((row) => row.externalId)).toEqual(["unknown"]);
+    expect(requests).toHaveLength(1);
+  });
+
   it("doesn't keep failures", async () => {
     let status = 503;
     const requests = stubFetch(() => json(jsearchV2LastPage, { status }));

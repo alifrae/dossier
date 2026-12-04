@@ -310,7 +310,10 @@ export function createDossierServer(origin: string): McpServer {
         place: z.string().max(200).optional().describe("City or region. Defaults to the profile's city. Use '' for the whole country."),
         country: z.string().max(60).optional().describe("Country name or ISO code, e.g. 'Germany' or 'de'. Defaults to the profile's country."),
         remote_only: z.boolean().optional().describe("Only remote postings."),
-        part_time_only: z.boolean().optional().describe("Request part-time vacancies; some portals do not support this filter, so verify actual hours."),
+        part_time_only: z.boolean().optional().describe("Require explicit part-time evidence."),
+        min_weekly_hours: z.number().int().min(1).max(60).optional(),
+        max_weekly_hours: z.number().int().min(1).max(60).optional(),
+        unverified_only: z.boolean().optional().describe("Separate manual review of unclear date, German location, or employment evidence. Never treat as eligible."),
         radius_km: z.literal(RADII_KM).optional(),
         posted_within: z.enum(POSTED).optional().describe("any, day, 3days, week or month. Defaults to month."),
         experience: z
@@ -327,6 +330,7 @@ export function createDossierServer(origin: string): McpServer {
       const { basics } = await loadProfile();
       const country = countryCodeFor(input.country ?? basics.country) || (input.country?.trim().length === 2 ? input.country.trim().toLowerCase() : "");
       if (!country) return failure("Say which country to search in, e.g. country: 'Germany'.");
+      if (input.min_weekly_hours !== undefined && input.max_weekly_hours !== undefined && input.min_weekly_hours > input.max_weekly_hours) return failure("Minimum hours must not exceed maximum hours.");
       const remoteOnly = input.remote_only ?? false;
       const query: SearchQuery = {
         keywords: input.keywords,
@@ -335,6 +339,9 @@ export function createDossierServer(origin: string): McpServer {
         radiusKm: input.radius_km ?? DEFAULT_RADIUS_KM,
         remoteOnly,
         ...(input.part_time_only ? { partTimeOnly: true } : {}),
+        ...(input.min_weekly_hours !== undefined ? { minWeeklyHours: input.min_weekly_hours } : {}),
+        ...(input.max_weekly_hours !== undefined ? { maxWeeklyHours: input.max_weekly_hours } : {}),
+        ...(input.unverified_only ? { unverifiedOnly: true } : {}),
         postedWithin: input.posted_within ?? "month",
         // Left out rather than "any", as Find jobs does (public issue 100).
         ...(input.experience ? { experience: input.experience } : {}),
@@ -347,6 +354,8 @@ export function createDossierServer(origin: string): McpServer {
         search_id: search.id,
         searched: searchedLine(query, countryName(country)),
         found: search.postings.length,
+        ...(query.unverifiedOnly ? { eligibility: "unverified-only; manual review required" } : {}),
+        portal_notes: search.portals?.flatMap((portal) => portal.message ? [{ portal: portal.id, message: portal.message }] : []) ?? [],
         more_available: search.next !== null,
         postings: search.postings.map((posting, index) => postingLine(posting, index + 1)),
         link: linkTo(`/jobs?search=${search.id}`),
@@ -363,13 +372,14 @@ export function createDossierServer(origin: string): McpServer {
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
     async ({ search_id }) => {
-      const before = await prisma.postingSearch.findUnique({ where: { id: search_id }, select: { found: true } });
+      const before = await prisma.postingSearch.findUnique({ where: { id: search_id }, select: { found: true, query: true } });
       if (!before) return failure("That search is no longer kept. Search again.");
       const more = await showMoreFor(search_id, { wait: true });
       if (!more.ok) return failure(more.message);
       return text({
         search_id,
         added: more.postings.length,
+        ...(before.query && typeof before.query === "object" && !Array.isArray(before.query) && before.query.unverifiedOnly === true ? { eligibility: "unverified-only; manual review required" } : {}),
         more_available: more.next !== null,
         postings: more.postings.map((posting, index) => postingLine(posting, before.found + index + 1)),
       });
