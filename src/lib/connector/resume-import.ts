@@ -2,6 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { JobStatus } from "@/generated/prisma/enums";
 import { answerSchema, checkedProfile } from "@/lib/ai/tasks/extract-profile";
 import { importProfileJob, MCP_RESUME_SOURCE_TYPE } from "@/lib/jobs/import-profile";
@@ -60,7 +61,7 @@ export async function stageResumeImport({
         key: "profile-import",
         status: JobStatus.DONE,
         input: { resume: cleanResume },
-        result,
+        result: result as Prisma.InputJsonValue,
         finishedAt: new Date(),
       },
       select: { id: true },
