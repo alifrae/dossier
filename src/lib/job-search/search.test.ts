@@ -30,6 +30,16 @@ describe("search in the URL", () => {
     expect(queryFromParams(Object.fromEntries(new URL(href, "http://x").searchParams))).toEqual(query);
   });
 
+  it("persists an optional part-time search without changing older searches", () => {
+    const query = { ...EMPTY_QUERY, keywords: "Buchhaltung", country: "de", partTimeOnly: true };
+    const href = searchHref(query);
+    expect(href).toContain("partTime=1");
+    expect(queryFromParams(Object.fromEntries(new URL(href, "https://example.test").searchParams))).toEqual(query);
+    expect(searchQuerySchema.parse(query)).toEqual(query);
+    expect(searchQuerySchema.parse(EMPTY_QUERY)).toEqual(EMPTY_QUERY);
+    expect(describeSearch(query, "Germany")).toContain("Part-time search");
+  });
+
   it("leaves defaults out of the URL", () => {
     expect(searchHref({ ...EMPTY_QUERY, keywords: "nurse" })).toBe("/jobs?q=nurse");
     // The level (public issue 59): in the address when it's asked for, and read back; "any" is the same as none.

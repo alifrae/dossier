@@ -119,6 +119,7 @@ function queryValues(query: SearchQuery): Record<string, string> {
     // Empty for any distance, so a radius parameter isn't sent (public #138).
     radiusKm: query.radiusKm === null ? "" : String(query.radiusKm),
     remoteOnly: query.remoteOnly ? "true" : "",
+    partTimeOnly: query.partTimeOnly ? "true" : "",
     postedWithin: query.postedWithin,
     postedDays: days ? String(days) : "",
     // A portal's own level filter takes one; a range is matched on the server (fitsExperience) instead (E24-6).
@@ -396,6 +397,12 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
    */
   async function pageOf(values: TemplateValues, fields: PortalFields, context: PortalContext): Promise<SearchPage> {
     const { url, headers } = requestFor(config, config.search, values, fields);
+    // Apply after the portal template so catalog updates cannot silently remove
+    // this filter. Only the two providers with a known native parameter use it.
+    if (values.partTimeOnly === "true") {
+      if (config.id === "JSEARCH") url.searchParams.set("employment_types", "PARTTIME");
+      if (config.id === "ADZUNA") url.searchParams.set("part_time", "1");
+    }
     const keep = config.search.keepMinutes;
     if (keep <= 0) return ask(url, headers, values, fields, context);
     const key = `portal-answer:${config.id}@${config.version}:${url.href}:${JSON.stringify(headers)}`;
@@ -455,7 +462,11 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
     const values = { ...queryValues(query), ...pageValues(config.search.paging, next), ...fieldValues(config, fields), base: baseOf(config, fields, context) };
     const { postings: found, next: following, unread } = config.search.each ? await forEach(values, fields, context) : { ...(await pageOf(values, fields, context)), unread: [] };
     const postings = config.search.localFilter ? found.filter((posting) => fitsLocally(posting, query, context.now ?? new Date())) : found;
-    return { postings, next: following, ...(unread.length > 0 ? { note: `Couldn't read ${namesOf(unread)}.` } : {}) };
+    const notes = [
+      ...(unread.length > 0 ? [`Couldn't read ${namesOf(unread)}.`] : []),
+      ...(query.partTimeOnly && config.id !== "JSEARCH" && config.id !== "ADZUNA" ? ["This portal has no verified part-time filter; check the working hours."] : []),
+    ];
+    return { postings, next: following, ...(notes.length ? { note: notes.join(" ") } : {}) };
   }
 
   async function details(posting: FoundPosting, fields: PortalFields, context: PortalContext = {}): Promise<string | null> {
