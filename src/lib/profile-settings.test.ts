@@ -18,6 +18,8 @@ describe("a profile's own settings (E24-1)", () => {
       gapsNotHere: [],
     });
     expect(profileSettingsFrom(null)).toEqual(profileSettingsFrom({}));
+    expect(profileSettingsFrom({ resumeLanguage: "__english" }).resumeLanguage).toBeNull();
+    expect(profileSettingsFrom({ resumeLanguage: "English" }).resumeLanguage).toBe("English");
   });
 
   it("reads what's stored as text, as the Setting table held it, and ignores what doesn't fit", () => {
@@ -28,7 +30,7 @@ describe("a profile's own settings (E24-1)", () => {
   it("stores changes as text over what's there, and forgets a null", () => {
     expect(profileSettingValues({ baseThemeId: "custom-1", resumeLanguage: "German" }, { fitBaseResume: true, resumeLanguage: null, resumeSections: { order: ["skills"], off: [] } })).toEqual({
       baseThemeId: "custom-1",
-      resumeLanguage: "English",
+      resumeLanguage: "__english",
       fitBaseResume: "true",
       resumeSections: '{"order":["skills"],"off":[]}',
     });

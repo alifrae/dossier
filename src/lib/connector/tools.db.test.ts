@@ -13,6 +13,7 @@ import { seedBuiltIns } from "../../../prisma/seed/built-ins";
 import { seedDemo } from "../../../prisma/seed/demo";
 
 import { handOffPastedPosting } from "./handoff";
+import { keepResumeImportSource } from "./resume-import";
 import { challengeOf, exchangeCode, issueCode, registerClient } from "./oauth";
 
 // The Claude connector's tools (#221), called as Claude calls them, through
@@ -123,8 +124,10 @@ describe("the Claude connector's tools (#221)", () => {
   it("stages an imported resume without changing the profile or requiring an AI provider", async () => {
     const resume = "Jane Candidate\nBuchhalterin bei Example GmbH 2021\nRechnungsprüfung, Kontierung und Monatsabschluss.";
     const before = await prisma().profile.findUniqueOrThrow({ where: { id: TEST_PROFILE_ID } });
+    const sourceId = await keepResumeImportSource(resume, TEST_PROFILE_ID);
+    expect((await tool("get_resume_import", { resume_id: sourceId })).json).toMatchObject({ resume_id: sourceId, resume_text: resume });
     const answer = await tool("prepare_profile_import", {
-      resume_text: resume,
+      resume_id: sourceId,
       extracted: {
         basics: { name: "Jane Candidate", headline: null, email: null, phone: null, dob: null, website: null, address: null, city: null, country: null, linkedin: null, summary: null },
         skills: ["Rechnungsprüfung"],
@@ -136,6 +139,7 @@ describe("the Claude connector's tools (#221)", () => {
     const job = await prisma().job.findFirstOrThrow({ where: { type: "import-profile", status: "DONE" } });
     expect(job.result).toMatchObject({ profile: { basics: { name: "Jane Candidate" }, skills: [{ name: "Rechnungsprüfung", found: true }] } });
     expect(await prisma().profile.findUniqueOrThrow({ where: { id: TEST_PROFILE_ID } })).toEqual(before);
+    expect((await tool("get_resume_import", { resume_id: sourceId })).isError).toBe(true);
   });
 
   it("lists the applications, newest first, by status, and reads one without notes, sender or signature", async () => {

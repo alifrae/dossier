@@ -32,12 +32,14 @@ export const importProfileJob = defineJob({
 
 export type ImportProfileResult = z.infer<typeof importProfileJob.result>;
 
+export const MCP_RESUME_SOURCE_TYPE = "mcp-resume-source";
+
 /**
  * Deletes a resume reading, or all of them, with the resume's text and what
  * was read from it; one still under way is stopped first.
  */
 export async function discardProfileImports(id?: string): Promise<void> {
-  const where = { type: importProfileJob.type, ...(id ? { id } : {}) };
+  const where = { type: { in: [importProfileJob.type, MCP_RESUME_SOURCE_TYPE] }, ...(id ? { id } : {}) };
   const unfinished = await prisma.job.findMany({ where: { ...where, status: { in: [JobStatus.QUEUED, JobStatus.RUNNING] } }, select: { id: true } });
   for (const job of unfinished) await cancelJob(job.id);
   await prisma.job.deleteMany({ where });

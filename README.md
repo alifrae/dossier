@@ -146,7 +146,7 @@ codex mcp add dossier --url http://localhost:3000/api/mcp
 codex mcp login dossier
 ```
 
-With a text-readable resume supplied directly to the agent, ask it to call `prepare_profile_import` with the exact source text and extracted facts. Open the returned review link in Dossier, compare with the original, then explicitly merge or replace. No API key is required for this MCP workflow; the agent provider receives the resume text. The built-in file upload and scheduled Job Agent still require their own configured AI provider. For searches, use `search_jobs` with `part_time_only: true`, check actual hours, score and save application drafts. Do not send applications automatically.
+In Profile → Import from a resume, upload a text-readable PDF and select Prepare for Claude Code or Codex. Copy the generated prompt into your authenticated agent; it reads the uploaded text with `get_resume_import` and stages the checked extraction with `prepare_profile_import`. Open the returned review link, compare with the original, then explicitly merge or replace. Alternatively the agent can stage a resume supplied directly in its chat. No separate API key is required for the MCP workflow; the agent provider receives the resume text. The built-in automatic reading and scheduled Job Agent still require their own configured AI provider. For searches, use `search_jobs` with `part_time_only: true`, check actual hours, score and save application drafts. Do not send applications automatically.
 
 ## Known limitations
 

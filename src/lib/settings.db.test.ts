@@ -43,11 +43,14 @@ describe("settings and themes", () => {
     expect(await loadSettings()).toMatchObject({ provider: "LOCAL", strict: false, customLanguages: ["Farsi"], docLanguage: "Dutch", paper: "A4" });
   });
 
-  it("removes a setting saved as null, so it reads as not set", async () => {
+  it("preserves explicit posting-language selection separately from the German default", async () => {
+    expect((await loadSettings()).docLanguage).toBe("German");
     await saveSettings({ docLanguage: "Dutch", paper: "LETTER" });
     await saveSettings({ docLanguage: null });
     expect(await loadSettings()).toMatchObject({ docLanguage: null, paper: "LETTER" });
-    expect(await prisma().setting.count()).toBe(1);
+    expect(await prisma().setting.findUnique({ where: { key: "docLanguage" } })).toMatchObject({ value: "__posting" });
+    await saveSettings({ docLanguage: "English" });
+    expect((await loadSettings()).docLanguage).toBe("English");
   });
 
   it("saves as part of a transaction it's given", async () => {

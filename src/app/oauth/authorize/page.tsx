@@ -41,6 +41,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
                 <li>search for jobs with your job source, and score postings against your profile</li>
                 <li>read your profile and your applications, with their resumes and cover letters, but not your contact details or notes</li>
                 <li>save applications it writes for you as drafts, and change their status</li>
+                <li>read the text (including contact details) of a resume you explicitly prepared for it and stage a profile import for your review</li>
               </ul>
               <p className="text-muted">
                 It can never send an application or an email, or delete anything. Allow it only if you&apos;ve just added Dossier to{" "}

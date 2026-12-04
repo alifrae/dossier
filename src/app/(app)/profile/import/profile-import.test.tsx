@@ -93,6 +93,19 @@ describe("ProfileImport (E4-10)", () => {
     expect(screen.getByRole("heading", { name: "Reading your resume…" })).toBeInTheDocument();
   });
 
+  it("prepares a resume for a connected agent without a configured model", async () => {
+    const user = userEvent.setup();
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ sourceId: "source-1" }));
+    render(<ProfileImport profileId="p1" keptFor="24 hours" aiReady={false} connectorReady provider="LOCAL" initialJobId={null} />);
+    const file = new File(["%PDF-"], "resume.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText("Your resume, as PDF, Word (.docx) or Markdown (.md)"), file);
+    await user.click(screen.getByRole("button", { name: "Prepare for Claude Code or Codex" }));
+    expect(fetch).toHaveBeenCalledWith("/api/profile/import?external=1&profile=p1", expect.objectContaining({ method: "POST", body: file }));
+    expect(router.replace).toHaveBeenCalledWith("/profile/import?profile=p1&source=source-1");
+    expect(screen.getByRole("heading", { name: "Ready for your AI agent" })).toBeInTheDocument();
+    expect(screen.getByText(/get_resume_import with resume_id/)).toHaveTextContent("source-1");
+  });
+
   it("shows why a file can't be read", async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({ error: "Choose a PDF, a Word (.docx) or a Markdown (.md) file." }, { status: 400 }));
