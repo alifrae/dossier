@@ -160,6 +160,10 @@ describe("stored settings", () => {
 });
 
 describe("the job agent's settings (E16)", () => {
+  it("persists discovery-only mode", () => {
+    expect(settingsFromRows([]).agentDiscoveryOnly).toBe(false);
+    expect(settingsFromRows([{ key: "agentDiscoveryOnly", value: settingValue(true)! }]).agentDiscoveryOnly).toBe(true);
+  });
   it("reads runs as JSON, ignores legacy queries and defaults out-of-range values", () => {
     const runs = [{ at: "2026-10-20T07:00:00.000Z", manual: false, message: "2 new postings scored." }];
     const rows = Object.entries({ agentRuns: runs, agentEnabled: true, agentHour: 9 }).map(([key, value]) => ({ key, value: settingValue(value)! }));
