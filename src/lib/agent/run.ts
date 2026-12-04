@@ -200,7 +200,7 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
         ...portals.map((id): SearchPortal => ({ id, status: "waiting", found: 0, next: null, message: null })),
         ...allowed.filter((id) => !portals.includes(id)).map((id) => skipped(id, sourceCovers(id, search.query.country) ? (portalProblem(config, id) ?? "") : `${sourceInfo(id).name} doesn't cover ${country}.`)),
       ];
-      const kept = await prisma.postingSearch.create({ data: { query: { ...search.query, unverifiedOnly: false }, portals: asked, found: 0, agentSearchId: search.id, agentSearchName: search.name }, select: { id: true } });
+      const kept = await prisma.postingSearch.create({ data: { query: search.query.unverifiedOnly ? { ...search.query, unverifiedOnly: false } : search.query, portals: asked, found: 0, agentSearchId: search.id, agentSearchName: search.name }, select: { id: true } });
       // Each request counts before it's sent, failed ones too; first page only, the portals four at a time.
       for (let index = 0; index < portals.length; index++) await recordSourceRequest(run, slot++, requestNow());
       if (portals.length > 0) await runPortals(kept.id, portals, { signal: context.signal });

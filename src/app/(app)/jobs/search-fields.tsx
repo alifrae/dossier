@@ -114,7 +114,7 @@ export function SearchFields({
       <Checkbox
         label="Part-time search"
         checked={value.partTimeOnly ?? false}
-        onChange={(event) => onChange({ partTimeOnly: event.target.checked || undefined })}
+        onChange={(event) => onChange(event.target.checked ? { partTimeOnly: true } : { partTimeOnly: undefined, minWeeklyHours: undefined, maxWeeklyHours: undefined })}
         hint="Only confirmed part-time offers enter the eligible results. Unclear employment types are held for a separate review search."
       />
       {value.partTimeOnly && (

@@ -370,7 +370,7 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
   function evidenceOf(item: unknown): EligibilityEvidence {
     const result: EligibilityEvidence = {};
     if (config.id === "JSEARCH" || config.id === "ADZUNA") {
-      const raw = config.id === "JSEARCH" ? at(item, "job_employment_type") : at(item, "contract_time");
+      const raw = config.id === "JSEARCH" ? (at(item, "job_employment_types") ?? at(item, "job_employment_type")) : at(item, "contract_time");
       const type = (Array.isArray(raw) ? raw.join(" ") : typeof raw === "string" ? raw : "").toLowerCase().replace(/[_-]/g, " ");
       const part = /\bpart\s*time\b/.test(type), full = /\bfull\s*time\b/.test(type);
       if (part || full) result.employment = part && full ? "both" : part ? "part" : "full";
@@ -381,6 +381,16 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
       const full = at(item, "arbeitszeitVollzeit"), part = at(item, "arbeitszeitTeilzeit");
       if (part === true) result.employment = full === true ? "both" : "part";
       else if (full === true && part === false) result.employment = "full";
+    }
+    if (config.kind === "jobposting") {
+      const expiration = at(item, "validThrough");
+      if (typeof expiration === "string" && Number.isFinite(Date.parse(expiration))) {
+        result.expiresAt = /^\d{4}-\d{2}-\d{2}$/.test(expiration) ? expiration + "T23:59:59Z" : expiration;
+      }
+      const raw = at(item, "employmentType");
+      const type = (Array.isArray(raw) ? raw.join(" ") : typeof raw === "string" ? raw : "").toLowerCase().replace(/[_-]/g, " ");
+      const part = /\bpart\s*time\b/.test(type), full = /\bfull\s*time\b/.test(type);
+      if (part || full) result.employment = part && full ? "both" : part ? "part" : "full";
     }
     return result;
   }
@@ -407,7 +417,7 @@ export function portalAdapter(config: PortalConfig, { guarded = false }: { guard
       if (!posting || seen.has(posting.externalId)) continue;
       seen.add(posting.externalId);
       postings.push(posting);
-      if (values.partTimeOnly === "true" || (values.country === "de" && values.place && values.radiusKm)) {
+      if (config.kind === "jobposting" || values.partTimeOnly === "true" || (values.country === "de" && values.place && values.radiusKm)) {
         const evidence = evidenceOf(item);
         if (Object.keys(evidence).length) eligibilityEvidence[posting.externalId] = evidence;
       }

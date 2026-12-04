@@ -12,6 +12,10 @@ describe("job eligibility", () => {
   it("keeps local recent part-time jobs and excludes unrelated cities and stale postings", () => {
     expect(assess({}).status).toBe("eligible");
     expect(assess({ place: "Hamburg" }).status).toBe("rejected");
+    expect(assess({ place: "München" }).status).toBe("rejected");
+    expect(assessEligibility({ ...posting, place: "Hamburg" }, query, { coordinates: [48.967, 9.133] }, now).status).toBe("unverified");
+    expect(assessEligibility(posting, query, { expiresAt: "2026-12-01T00:00:00Z" }, now).status).toBe("rejected");
+    expect(assess({ title: "Buchhalter Teilzeit nicht möglich" }).status).toBe("rejected");
     expect(assess({ place: "Düsseldorf" }).status).toBe("rejected");
     expect(assess({ postedAt: "2026-07-07T10:00:00Z" }).status).toBe("rejected");
     expect(assess({ place: "Pleidelsheim" }).status).toBe("eligible");

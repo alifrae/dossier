@@ -1,7 +1,7 @@
 import germanPlaces from "./german-places.json";
 import { POSTED_WITHIN, type FoundPosting, type SearchQuery } from "./search";
 
-export type EligibilityEvidence = { employment?: "part" | "full" | "both"; coordinates?: [number, number] };
+export type EligibilityEvidence = { employment?: "part" | "full" | "both"; coordinates?: [number, number]; expiresAt?: string };
 export type Eligibility = { status: "eligible" | "unverified" | "rejected"; reasons: string[] };
 type Point = [number, number];
 
@@ -14,7 +14,7 @@ for (const row of germanPlaces) {
   known.push({ state: fold(state), point: [lat, lon] });
   places.set(key, known);
 }
-const aliases: Record<string, string> = { munich: "muenchen", cologne: "koeln", nuremberg: "nuernberg", "frankfurt am main": "frankfurt am main" };
+const aliases: Record<string, string> = { muenchen: "munich", koeln: "cologne", nuernberg: "nuremberg" };
 
 function germanPoint(place: string): Point | null {
   // Avoid guessing which branch of a multi-site posting is offered.
@@ -42,7 +42,10 @@ const FULL = /\b(?:vollzeit|full[\s-]?time)\b/i;
 const HOURS = /(?<![\d.,])(\d{1,2})(?:\s*(?:-|–|bis|to)\s*(\d{1,2}))?\s*(?:stunden\s*(?:pro|je|in der)?\s*woche|wochenstunden|std\.?\s*\/?\s*woche|h\s*\/\s*woche|hours?\s*(?:per|a|\/)\s*week)\b/gi;
 
 function explicitHours(posting: FoundPosting): [number, number] | null {
-  const matches = [...(posting.title + "\n" + posting.description).matchAll(HOURS)].map((m) => [Number(m[1]), Number(m[2] ?? m[1])] as [number, number]).filter(([a,b]) => a > 0 && b >= a && b <= 60);
+  const text = posting.title + "\n" + posting.description;
+  // Do not turn an open-ended limit into an exact number of hours.
+  if (/\b(?:bis zu|mindestens|höchstens|up to|at least|at most|ab|ca\.?)\s+\d{1,2}\s*(?:stunden|wochenstunden|std|h\b|hours)/i.test(text)) return null;
+  const matches = [...text.matchAll(HOURS)].map((m) => [Number(m[1]), Number(m[2] ?? m[1])] as [number, number]).filter(([a,b]) => a > 0 && b >= a && b <= 60);
   if (!matches.length || matches.some(([a,b]) => a !== matches[0][0] || b !== matches[0][1])) return null;
   return matches[0];
 }
@@ -54,10 +57,11 @@ function explicitHours(posting: FoundPosting): [number, number] | null {
  */
 export function assessEligibility(posting: FoundPosting, query: SearchQuery, evidence: EligibilityEvidence = {}, now = new Date()): Eligibility {
   const rejected: string[] = [], unknown: string[] = [];
+  if (evidence.expiresAt && Date.parse(evidence.expiresAt) < now.getTime()) rejected.push("explicitly expired");
   const days = POSTED_WITHIN.find((option) => option.value === query.postedWithin)?.days;
   if (days) {
     const posted = posting.postedAt ? Date.parse(posting.postedAt) : NaN;
-    if (!Number.isFinite(posted) || posted > now.getTime() + 86_400_000) unknown.push("publication date");
+    if (!Number.isFinite(posted) || posted > now.getTime()) unknown.push("publication date");
     else if (now.getTime() - posted > days * 86_400_000) rejected.push("outside publication window");
   }
 
@@ -65,7 +69,10 @@ export function assessEligibility(posting: FoundPosting, query: SearchQuery, evi
     const centre = germanPoint(query.place);
     // For a single worksite use reported coordinates if present; for multiple sites
     // or ambiguous place strings keep it for review, not for automatic qualification.
-    const point = /[\/;|]/.test(posting.place) ? null : evidence.coordinates ?? germanPoint(posting.place);
+    const named = germanPoint(posting.place);
+    const reported = evidence.coordinates;
+    const inconsistent = named && reported && km(named, reported) > 15;
+    const point = /[\/;|]/.test(posting.place) || inconsistent ? null : reported ?? named;
     if (!centre || !point || !posting.place.trim()) unknown.push("location or radius");
     else {
       const distance = km(centre, point);
@@ -77,12 +84,17 @@ export function assessEligibility(posting: FoundPosting, query: SearchQuery, evi
   const hours = explicitHours(posting);
   if (query.partTimeOnly) {
     const explicit = [posting.title, ...posting.description.split(/\r?\n/).filter((line) => /^(?:\s*[-•*]\s*)?(?:arbeitszeit|beschäftigungsart|beschäftigungsumfang|employment type|working hours|job type)\s*[:–-]/i.test(line))].join(" ");
-    const part = PART.test(explicit) || evidence.employment === "part" || evidence.employment === "both";
-    const full = FULL.test(explicit) || evidence.employment === "full" || evidence.employment === "both";
-    // A title that explicitly offers both is acceptable; contradictory evidence otherwise needs review.
-    if (part && evidence.employment === "full" && !PART.test(posting.title)) unknown.push("conflicting employment type");
-    else if (part && evidence.employment === "full" && !FULL.test(posting.title)) unknown.push("conflicting employment type");
-    else if (!part && full) rejected.push("full-time only");
+    const textPart = PART.test(explicit), textFull = FULL.test(explicit);
+    const textBoth = textPart && textFull;
+    const negativePart = /\b(?:keine|kein|nicht in)\s+teilzeit\b|\bteilzeit\s+(?:nicht möglich|ausgeschlossen)\b|\bno part[\s-]?time\b/i.test(explicit);
+    const part = textPart || evidence.employment === "part" || evidence.employment === "both";
+    const full = textFull || evidence.employment === "full";
+    if (negativePart) {
+      if (evidence.employment === "part" || evidence.employment === "both") unknown.push("conflicting employment type");
+      else rejected.push("part-time explicitly excluded");
+    } else if ((evidence.employment === "full" && textPart && !textBoth) || (textFull && !textPart && (evidence.employment === "part" || evidence.employment === "both"))) {
+      unknown.push("conflicting employment type");
+    } else if (!part && full) rejected.push("full-time only");
     else if (!part) unknown.push("part-time not confirmed");
   }
   if (query.minWeeklyHours !== undefined || query.maxWeeklyHours !== undefined) {
