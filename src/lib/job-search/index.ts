@@ -55,7 +55,9 @@ export async function searchPostings(
   const adapter = adapterFor(source);
   // The fields are in the key as a digest, so a changed list of boards asks again.
   const fieldsDigest = createHash("sha256").update(JSON.stringify(credentials)).digest("hex").slice(0, 16);
-  const key = `search:${source}@${portalVersion(source)}:${fieldsDigest}:${JSON.stringify(query)}:${next ?? ""}`;
+  // Local review and weekly-hours limits do not change the provider request.
+  const providerQuery = { ...query, unverifiedOnly: undefined, minWeeklyHours: undefined, maxWeeklyHours: undefined };
+  const key = `search:${source}@${portalVersion(source)}:${fieldsDigest}:${JSON.stringify(providerQuery)}:${next ?? ""}`;
   const hit = cached<SearchPage>(key);
   const found = hit ?? await logged(() => adapter.search(query, credentials, next, context));
   if (!hit) remember(key, found);

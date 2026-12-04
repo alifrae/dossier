@@ -372,13 +372,14 @@ export function createDossierServer(origin: string): McpServer {
       annotations: { readOnlyHint: false, openWorldHint: true },
     },
     async ({ search_id }) => {
-      const before = await prisma.postingSearch.findUnique({ where: { id: search_id }, select: { found: true } });
+      const before = await prisma.postingSearch.findUnique({ where: { id: search_id }, select: { found: true, query: true } });
       if (!before) return failure("That search is no longer kept. Search again.");
       const more = await showMoreFor(search_id, { wait: true });
       if (!more.ok) return failure(more.message);
       return text({
         search_id,
         added: more.postings.length,
+        ...(before.query && typeof before.query === "object" && !Array.isArray(before.query) && before.query.unverifiedOnly === true ? { eligibility: "unverified-only; manual review required" } : {}),
         more_available: more.next !== null,
         postings: more.postings.map((posting, index) => postingLine(posting, before.found + index + 1)),
       });
