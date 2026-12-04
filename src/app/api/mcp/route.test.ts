@@ -107,6 +107,7 @@ describe("the Claude connector at /api/mcp (#221)", () => {
       "list_applications",
       "more_jobs",
       "prepare_profile_import",
+      "review_saved_search",
       "save_application",
       "save_job_scores",
       "search_jobs",

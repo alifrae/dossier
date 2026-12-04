@@ -47,6 +47,7 @@ export type StatusInputs = {
   jobs: { portals: readonly PortalStatusInput[]; runs: readonly SearchRunInput[] };
   agent: {
     enabled: boolean;
+    discoveryOnly?: boolean;
     searches: number;
     hour: number;
     maxDrafts: number;
@@ -137,7 +138,7 @@ function scoringStatus({ scoring }: StatusInputs): SectionStatus {
 
 function agentStatus({ agent }: StatusInputs, now: Date): SectionStatus {
   if (!agent.enabled) return off("Searches each day and drafts what fits", "Off");
-  const state = `${plural(agent.searches, "search", "searches")}, daily at ${hourOf(agent.hour)} · up to ${plural(agent.maxDrafts, "draft")}`;
+  const state = `${plural(agent.searches, "search", "searches")}, daily at ${hourOf(agent.hour)} · ${agent.discoveryOnly ? "discovery only" : `up to ${plural(agent.maxDrafts, "draft")}`}`;
   const meta = agent.nextRun ? `Next run ${agent.nextRun}` : "Waiting for its first run";
   if (agent.setupProblem) return look(state, agent.setupProblem, "Can't run", { summary: "the job agent can't run", fix: "See the agent" });
   if (agent.lastRun?.failed) {

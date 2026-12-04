@@ -364,6 +364,40 @@ export function createDossierServer(origin: string): McpServer {
   );
 
   server.registerTool(
+    "review_saved_search",
+    {
+      title: "Read a saved search without contacting job portals",
+      description: "List recent saved searches (including Job Agent runs), or read a particular search's numbered results. Use the same search_id and number with get_posting, save_job_scores and save_application. No new searches or AI calls are made. Check dates, hours and availability before drafting; never invent candidate facts.",
+      inputSchema: z.object({
+        search_id: z.string().min(1).max(100).optional(),
+        agent_only: z.boolean().optional().describe("When listing searches, restrict to recurring Job Agent searches."),
+        limit: z.number().int().min(1).max(30).default(10),
+      }),
+      annotations: { readOnlyHint: true },
+    },
+    async ({ search_id, agent_only, limit }) => {
+      if (!search_id) {
+        const rows = await prisma.postingSearch.findMany({
+          where: agent_only ? { agentSearchName: { not: null } } : {},
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: limit,
+          select: { id: true, query: true, createdAt: true, found: true, agentSearchName: true },
+        });
+        return text({ searches: rows.map((row) => ({ search_id: row.id, query: row.query, ran_at: row.createdAt, found: row.found, agent_search: row.agentSearchName, link: linkTo(`/jobs?search=${row.id}`) })) });
+      }
+      const search = await loadSearch(search_id);
+      if (!search) return failure("That search is no longer kept.");
+      return text({
+        search_id: search.id, query: search.query, found: search.postings.length,
+        ...(search.query.unverifiedOnly ? { eligibility: "unverified-only; manual review required" } : {}),
+        postings: search.postings.map((posting, index) => postingLine(posting, index + 1)),
+        portal_notes: search.portals.flatMap((portal) => portal.message ? [{ portal: portal.id, message: portal.message }] : []),
+        link: linkTo(`/jobs?search=${search.id}`),
+      });
+    },
+  );
+
+  server.registerTool(
     "more_jobs",
     {
       title: "Show more jobs",

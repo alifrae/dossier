@@ -117,7 +117,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
     <div className={listingScreen}>
       <PageHeader
         title="Job agent"
-        description="Once a day it searches with your saved searches, scores what's new against your profile and keeps the best. Drafts wait here for your review. Nothing is ever sent."
+        description={view.discoveryOnly ? "Once a day it collects eligible vacancies in Positions, without AI scoring or drafts." : "Once a day it searches with your saved searches, scores what's new against your profile and keeps the best. Drafts wait here for your review. Nothing is ever sent."}
         actions={
           <Link href="/settings?section=agent" className="text-[13px] text-muted hover:text-ink">
             Agent settings
@@ -149,6 +149,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
           }
         />
         {view.lastRun?.message && !running && <p className="text-meta text-muted">Last run: {view.lastRun.message}</p>}
+        {view.discoveryOnly && <p className="text-meta text-muted">Discovery only · <Link href="/jobs?found=agent" className="underline">Review discovered vacancies in Positions</Link>. An MCP agent can read saved searches and score them without repeating portal requests.</p>}
         <details className="text-meta text-muted">
           <summary className="cursor-pointer hover:text-ink">Runs, searches and limits</summary>
           <div className="mt-3 flex max-w-[860px] flex-col gap-4">

@@ -121,6 +121,18 @@ const answers = {
 };
 
 describe("the Claude connector's tools (#221)", () => {
+  it("reads saved recurring searches without making another portal request", async () => {
+    const { askSource } = await import("@/lib/job-search/find");
+    const calls = vi.mocked(askSource).mock.calls.length;
+    const search = await storeSearch([found("saved-1", "Bookkeeper")]);
+    await prisma().postingSearch.update({ where: { id: search.id }, data: { agentSearchName: "Bookkeeping" } });
+    const list = await tool("review_saved_search", { agent_only: true });
+    expect(list.json).toMatchObject({ searches: [{ search_id: search.id, agent_search: "Bookkeeping" }] });
+    const result = await tool("review_saved_search", { search_id: search.id });
+    expect(result.json).toMatchObject({ search_id: search.id, postings: [{ number: 1, title: "Bookkeeper" }] });
+    expect(vi.mocked(askSource).mock.calls.length).toBe(calls);
+  });
+
   it("stages an imported resume without changing the profile or requiring an AI provider", async () => {
     const resume = "Jane Candidate\nBuchhalterin bei Example GmbH 2021\nRechnungsprüfung, Kontierung und Monatsabschluss.";
     const before = await prisma().profile.findUniqueOrThrow({ where: { id: TEST_PROFILE_ID } });
