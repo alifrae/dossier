@@ -73,6 +73,7 @@ describe("stored settings", () => {
       openrouterScoringKeyEnc: null,
       openrouterScoringModel: null,
       agentEnabled: false,
+      agentDiscoveryOnly: false,
       agentHour: 7,
       agentMinScore: 70,
       agentCovers: null,

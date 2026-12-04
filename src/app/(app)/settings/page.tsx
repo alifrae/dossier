@@ -79,6 +79,7 @@ export default async function SettingsPage({ searchParams }: PageProps<"/setting
         <AgentSection
           initial={{
             enabled: settings.agentEnabled,
+            discoveryOnly: settings.agentDiscoveryOnly,
             hour: settings.agentHour,
             covers: agentCoversOf(settings),
             maxScores: settings.agentMaxScores,
