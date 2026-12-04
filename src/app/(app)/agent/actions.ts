@@ -27,6 +27,7 @@ import { COVERS } from "@/lib/posting-coverage";
 export const saveAgentSettings = action(
   z.object({
     enabled: z.boolean().optional(),
+    discoveryOnly: z.boolean().optional(),
     hour: z.number().int().min(0).max(23).optional(),
     /** The queue's cut-off (E32-2). */
     covers: z.enum(COVERS).optional(),
@@ -41,6 +42,7 @@ export const saveAgentSettings = action(
     }
     await saveSettings({
       agentEnabled: changes.enabled,
+      agentDiscoveryOnly: changes.discoveryOnly,
       agentHour: changes.hour,
       agentCovers: changes.covers,
       agentMaxScores: changes.maxScores,

@@ -133,6 +133,22 @@ beforeEach(async () => {
 afterAll(() => prisma().$disconnect());
 
 describe("runAgentScan (E16-3)", () => {
+  it("discovers without a scoring provider and does not report the same postings as fresh tomorrow", async () => {
+    const { emit } = await import("@/lib/notifications/notify");
+    vi.mocked(emit).mockClear();
+    fake.ai = false;
+    await saveSettings({ agentDiscoveryOnly: true, agentAutoDraft: true });
+    fake.onScore = () => { throw new Error("Discovery must not score"); };
+    expect(await runAgentScan({ manual: false }, context(), now)).toMatchObject({ found: 3, fresh: 3, scored: 0, drafted: 0 });
+    expect(await prisma().postingScore.count()).toBe(0);
+    expect(await prisma().agentCandidate.count()).toBe(0);
+    expect(await prisma().postingFind.count()).toBe(3);
+    const tomorrow = new Date(now.getTime() + 25 * hour);
+    expect(await runAgentScan({ manual: false }, context(), tomorrow)).toMatchObject({ found: 3, fresh: 0, scored: 0, drafted: 0 });
+    expect(vi.mocked(emit)).toHaveBeenLastCalledWith("agent.run.finished", expect.objectContaining({ newCount: 0 }));
+    expect((await loadSettings()).agentRuns).toHaveLength(2);
+  });
+
   it("runs recurring searches with FreeHire under the same request budget", async () => {
     fake.source = "FREEHIRE";
     fake.postings = page.map((posting) => ({ ...posting, source: "FREEHIRE" }));

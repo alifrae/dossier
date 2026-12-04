@@ -62,6 +62,7 @@ export type AgentView = {
   searchHistory: (AgentSearchRun & { at: string; batchMessage: string | null })[];
   searchResults: AgentSearchRun[];
   enabled: boolean;
+  discoveryOnly?: boolean;
   autoDraft: boolean;
   /** The queue's cut-off (E32-2). */
   covers: Covers;
@@ -182,7 +183,8 @@ export async function loadAgentView(now = new Date()): Promise<AgentView> {
     }),
     searchResults: last?.searches ?? [],
     enabled: settings.agentEnabled,
-    autoDraft: settings.agentAutoDraft,
+    discoveryOnly: settings.agentDiscoveryOnly,
+    autoDraft: !settings.agentDiscoveryOnly && settings.agentAutoDraft,
     covers,
     maxScores: settings.agentMaxScores,
     maxDrafts: settings.agentMaxDrafts,

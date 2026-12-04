@@ -152,6 +152,12 @@ In Profile → Import from a resume, upload a text-readable PDF and select Prepa
 
 Searches enforce the requested posting age and explicit part-time evidence at the common search boundary, before results reach Positions, MCP or the daily agent. For German city/radius searches an offline place-centre lookup and available provider coordinates check the straight-line radius. An approximate 2 km boundary band and unresolved places are unverified, not confirmed. Distances are not commuting or driving times. Optional weekly hours are checked when explicitly stated; partial overlap is unverified. For manual review use the separate Unverified only search. The daily agent never runs that review mode. Portal notes count eligible, unverified and rejected results. Results already saved by older searches are not retroactively changed. An explicit expired schema.org JobPosting validThrough is rejected. Unknown expiry and actual vacancy availability still require checking the employer's posting. Outside Germany the radius is still the portal's estimate. See the [coordinate data sources](src/lib/job-search/german-places.SOURCES.md).
 
+## Discovery-only daily agent
+
+In Settings → Job agent, choose **Agent mode → Discovery only (Claude Code / Codex)**, configure recurring searches, and enable the agent. The existing automatic scoring mode remains available and is unchanged for existing installations. Discovery runs use the same portal quotas and eligibility checks; no AI calls, scores or drafts are created. Dossier must be running. Enable permitted job sources and optional notifications in Settings. The Bundesagentur für Arbeit remains excluded from scheduled scans.
+
+Use the authenticated MCP tool `review_saved_search` with `agent_only: true` to list stored runs, then with a specific `search_id` to read results without another portal request. Review job details and use `save_job_scores` / `save_application` only after confirming the candidate profile and vacancy eligibility. Drafts require human review. Previous discoveries are not advertised as new again while their search history is retained.
+
 ## Known limitations
 
 - **Desktop only:** made for a laptop or desktop browser, not for phones.

@@ -23,6 +23,16 @@ const open = (props: Partial<Parameters<typeof AgentSection>[0]> = {}) => render
 beforeEach(() => vi.clearAllMocks());
 
 describe("Settings → Job agent", () => {
+  it("offers discovery without an AI provider and disables scoring/draft controls", async () => {
+    const user = userEvent.setup();
+    open({ scoring: { scorer: "AI", ready: false } });
+    await user.selectOptions(screen.getByLabelText("Agent mode"), "discovery");
+    expect(saveAgentSettings).toHaveBeenLastCalledWith({ discoveryOnly: true });
+    expect(screen.getByLabelText("Postings scored per run")).toBeDisabled();
+    expect(screen.getByRole("switch", { name: "Prepare drafts on its own" })).toBeDisabled();
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
   it("adopts refreshed search snapshots without losing an open editor draft", async () => {
     const user = userEvent.setup();
     const props = { initial, searches: [search], source: "JSEARCH" as const, sources: ["JSEARCH" as const], scoring: { scorer: "AI" as const, ready: true }, countries, timeZone: "Europe/Berlin" };

@@ -98,6 +98,7 @@ async function agentInputs(settings: SettingsData, now: Date): Promise<StatusInp
   const last = settings.agentRuns.findLast((run) => run.message !== null);
   return {
     enabled: true,
+    discoveryOnly: settings.agentDiscoveryOnly,
     searches: searches.filter((search) => search.enabled).length,
     hour: settings.agentHour,
     maxDrafts: settings.agentMaxDrafts,

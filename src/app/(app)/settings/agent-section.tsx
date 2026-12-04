@@ -22,6 +22,7 @@ import { COVERS, COVERS_LABELS, type Covers } from "@/lib/posting-coverage";
 
 export type AgentSettings = {
   enabled: boolean;
+  discoveryOnly?: boolean;
   hour: number;
   /** The queue's cut-off (E32-2). */
   covers: Covers;
@@ -82,7 +83,7 @@ export function AgentSection({
   return (
     <>
       <SettingsSectionIntro title="Job agent">
-        Once a day it runs all enabled searches, scores the new postings against your profile, and keeps the best on the Agent screen. It never sends or applies.
+        Once a day it runs all enabled searches. Choose discovery only to collect vacancies for Claude Code or Codex, or automatic scoring to evaluate them with a configured provider. It never sends or applies.
       </SettingsSectionIntro>
 
       {source === "ARBEITSAGENTUR" ? (
@@ -96,7 +97,7 @@ export function AgentSection({
         </p>
       ) : !source ? (
         <SetupNote before="The agent searches the source you choose in " section="jobs" after=", which is off. Choose one first." />
-      ) : scoring.ready ? null : scoring.scorer === "JEV" ? (
+      ) : settings.discoveryOnly || scoring.ready ? null : scoring.scorer === "JEV" ? (
         <SetupNote before="The agent scores postings with Jev, which needs your TypeSafe key in " section="scoring" after="." />
       ) : (
         <SetupNote before="The agent scores postings with the AI provider in " section="ai" after=", which isn't set up yet. Choose one first." />
@@ -117,6 +118,14 @@ export function AgentSection({
         />
       </Card>
 
+      <Card className="flex flex-col gap-3">
+        <Select label="Agent mode" value={settings.discoveryOnly ? "discovery" : "scoring"} onChange={(event) => change({ discoveryOnly: event.target.value === "discovery" })}>
+          <option value="discovery">Discovery only (Claude Code / Codex)</option>
+          <option value="scoring">Automatic scoring and optional drafts</option>
+        </Select>
+        {settings.discoveryOnly && <p className="text-meta text-muted">No internal AI provider is required. Review results in <Link href="/jobs?found=agent" className="underline">Positions</Link>, or ask an authenticated MCP agent to call review_saved_search. Keep the application running for scheduled searches.</p>}
+      </Card>
+
       <RecurringSearches initial={searches} suggestedQuery={suggestedQuery} sources={sources} countries={countries} profiles={profiles} />
 
       <Card padding="none" className="grid gap-x-[18px] gap-y-5 px-7 py-[26px] sm:grid-cols-2">
@@ -129,6 +138,7 @@ export function AgentSection({
         </Select>
         <Select
           label="Keep postings that cover"
+          disabled={settings.discoveryOnly}
           hint="How much of what a posting asks for the profile must cover to wait in the queue. One that lists no requirements is never drafted on its own."
           value={settings.covers}
           onChange={(event) => change({ covers: event.target.value as Covers })}
@@ -139,7 +149,7 @@ export function AgentSection({
             </option>
           ))}
         </Select>
-        <Select label="Postings scored per run" value={String(settings.maxScores)} onChange={(event) => change({ maxScores: Number(event.target.value) })}>
+        <Select label="Postings scored per run" disabled={settings.discoveryOnly} value={String(settings.maxScores)} onChange={(event) => change({ maxScores: Number(event.target.value) })}>
           {SCORE_COUNTS.map((count) => (
             <option key={count} value={count}>
               {count}
@@ -149,7 +159,7 @@ export function AgentSection({
         <Select
           label="Drafts per run, at most"
           value={String(settings.maxDrafts)}
-          disabled={!settings.autoDraft}
+          disabled={settings.discoveryOnly || !settings.autoDraft}
           hint={settings.autoDraft ? undefined : "Turn on Prepare drafts on its own first"}
           onChange={(event) => change({ maxDrafts: Number(event.target.value) })}
         >
@@ -163,18 +173,19 @@ export function AgentSection({
           className="sm:col-span-2"
           label="Prepare drafts on its own"
           description={
-            settings.autoDraft
+            settings.discoveryOnly ? "Unavailable in discovery-only mode."
+              : settings.autoDraft
               ? `For the best new postings of each run, up to ${plural(settings.maxDrafts, "draft", "drafts")}: a tailored resume and cover letter, waiting for your review.`
               : "Off. You choose which postings get a draft with Prepare draft."
           }
-          checked={settings.autoDraft}
+          checked={!settings.discoveryOnly && settings.autoDraft}
+          disabled={settings.discoveryOnly}
           onCheckedChange={(autoDraft) => change({ autoDraft })}
         />
       </Card>
 
       <p className="text-meta text-muted">
-        One shared daily schedule for all enabled searches, in {timeZone}. Each search asks every portal switched on in Settings → Job search that covers its country for the first page (never the Bundesagentur für Arbeit), and what it finds lands in Positions. At most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests to each portal in any rolling 24 hours, including failed attempts. A run waits until the whole batch fits. Across all searches, each run scores up to {plural(settings.maxScores, "posting", "postings")}
-        {settings.autoDraft ? ` and prepares up to ${plural(settings.maxDrafts, "draft", "drafts")}` : ""}. Scoring uses the provider in Settings → Scoring; drafts use your AI provider. Both receive your profile; the portals only get the search.
+        One shared daily schedule for all enabled searches, in {timeZone}. Each search asks every portal switched on in Settings → Job search that covers its country for the first page (never the Bundesagentur für Arbeit), and what it finds lands in Positions. At most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests to each portal in any rolling 24 hours, including failed attempts. A run waits until the whole batch fits. {settings.discoveryOnly ? "No scoring or draft provider is called in discovery-only mode. The portals only get the search." : <>Across all searches, each run scores up to {plural(settings.maxScores, "posting", "postings")}{settings.autoDraft ? ` and prepares up to ${plural(settings.maxDrafts, "draft", "drafts")}` : ""}. Scoring uses the provider in Settings → Scoring; drafts use your AI provider. Both receive your profile; the portals only get the search.</>}
       </p>
     </>
   );

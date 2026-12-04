@@ -230,6 +230,8 @@ const settingsSchema = z.object({
   // Job agent (E16): recurring searches, run once a day. Off until turned on.
   // It asks the source in Settings → Job search, with its key.
   agentEnabled: flag(false),
+  /** Find vacancies without calling a scorer or drafting model. */
+  agentDiscoveryOnly: flag(false),
   /** The hour of the day it runs, in the user's time zone. */
   agentHour: z.coerce.number().int().min(0).max(23).catch(7),
   /** The 0–100 minimum from before coverage (E32-2); it gives agentCovers until that's set. */

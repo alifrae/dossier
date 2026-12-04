@@ -62,8 +62,8 @@ const stopped = (message: string): AgentScanResult => ({ found: 0, fresh: 0, sco
 
 /** Why the agent can't run at all, in words, or null when it's set up. */
 export async function agentSetupProblem(): Promise<string | null> {
-  const [searches, config] = await Promise.all([listAgentSearches(), loadJobSearchConfig()]);
-  return setupProblemFor(searches, config);
+  const [searches, config, settings] = await Promise.all([listAgentSearches(), loadJobSearchConfig(), loadSettings()]);
+  return setupProblemFor(searches, config, settings.agentDiscoveryOnly);
 }
 
 /** "JSearch: The portal couldn't be reached.", unless the message names the portal already. */
@@ -104,12 +104,14 @@ export async function agentSlots(): Promise<JobSource[]> {
   return planSlots(agentPlan(searches, config));
 }
 
-async function setupProblemFor(searches: readonly SavedAgentSearch[], config: JobSearchConfig): Promise<string | null> {
+async function setupProblemFor(searches: readonly SavedAgentSearch[], config: JobSearchConfig, discoveryOnly: boolean): Promise<string | null> {
   const searchProblem = agentSearchSetupProblem(searches);
   if (searchProblem) return searchProblem;
   // Scoring is what a run does; drafts ask the AI provider when there are any.
-  const scoring = await scoringProblem();
-  if (scoring) return scoring;
+  if (!discoveryOnly) {
+    const scoring = await scoringProblem();
+    if (scoring) return scoring;
+  }
   const enabled = enabledPortals(config);
   if (enabled.length === 0) return "Switch on a portal in Settings → Job search first.";
   // It searches on its own, which the BA's terms forbid most clearly (#223).
@@ -178,7 +180,7 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
   // Validate and execute one configuration snapshot. Concurrent source/key
   // edits apply to the next run, not to slots already admitted for this one.
   const [allSearches, config] = await Promise.all([listAgentSearches(), loadJobSearchConfig()]);
-  const setup = await setupProblemFor(allSearches, config);
+  const setup = await setupProblemFor(allSearches, config, settings.agentDiscoveryOnly);
   if (setup) return stopped(setup);
   const plan = agentPlan(allSearches, config);
   const searches = plan.map((entry) => entry.search);
@@ -224,8 +226,31 @@ async function scan(manual: boolean, context: JobContext, now: Date, requestNow:
       });
       // Pass one links already-kept, non-dismissed candidates before dedupe
       // removes them from evaluation.
-      await attributeAgentCandidates(search, postings);
+      if (!settings.agentDiscoveryOnly) await attributeAgentCandidates(search, postings);
       await recordRunEnd(run, null, results);
+    }
+    // Discovery mode never creates fake scores, candidates, or draft jobs.
+    if (settings.agentDiscoveryOnly) {
+      const currentIds = results.flatMap((entry) => entry.postingSearchId ?? []);
+      const keys = pages.flat().map(({ source, externalId }) => ({ source, externalId }));
+      const previous = keys.length ? await prisma.postingFind.findMany({
+        where: { searchId: { notIn: currentIds }, search: { agentSearchName: { not: null } }, posting: { OR: keys } },
+        select: { posting: { select: { source: true, externalId: true } } },
+      }) : [];
+      const seen = new Set(previous.map((entry) => postingKey(entry.posting)));
+      const freshPages = await Promise.all(pages.map(async (page, index) => {
+        const fresh = (await newPostings(page)).filter((posting) => !seen.has(postingKey(posting)));
+        results[index].fresh = fresh.length;
+        return fresh;
+      }));
+      const found = pages.reduce((sum, page) => sum + page.length, 0);
+      const fresh = roundRobinPostings(freshPages).length;
+      const failures = results.filter((search) => search.error);
+      const message = `Discovery only: ${fresh} new postings in Positions. No AI scores or drafts created.` +
+        (failures.length ? ` ${failures.map((search) => `${search.searchName}: ${search.error}`).join(" ")}` : "");
+      await recordRunEnd(run, message, results);
+      if (!manual && !context.signal.aborted) await emit("agent.run.finished", await runSummary(results, freshPages));
+      return { found, fresh, scored: 0, drafted: 0, skipped: found - fresh, message };
     }
     const freshPages: FoundPosting[][] = [];
     for (let i = 0; i < pages.length; i++) {

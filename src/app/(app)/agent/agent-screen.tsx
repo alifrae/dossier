@@ -117,7 +117,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
     <div className={listingScreen}>
       <PageHeader
         title="Job agent"
-        description="Once a day it searches with your saved searches, scores what's new against your profile and keeps the best. Drafts wait here for your review. Nothing is ever sent."
+        description={view.discoveryOnly ? "Once a day it collects eligible vacancies in Positions, without AI scoring or drafts." : "Once a day it searches with your saved searches, scores what's new against your profile and keeps the best. Drafts wait here for your review. Nothing is ever sent."}
         actions={
           <Link href="/settings?section=agent" className="text-[13px] text-muted hover:text-ink">
             Agent settings
@@ -149,6 +149,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
           }
         />
         {view.lastRun?.message && !running && <p className="text-meta text-muted">Last run: {view.lastRun.message}</p>}
+        {view.discoveryOnly && <p className="text-meta text-muted">Discovery only · <Link href="/jobs?found=agent" className="underline">Review discovered vacancies in Positions</Link>. An MCP agent can read saved searches and score them without repeating portal requests.</p>}
         <details className="text-meta text-muted">
           <summary className="cursor-pointer hover:text-ink">Runs, searches and limits</summary>
           <div className="mt-3 flex max-w-[860px] flex-col gap-4">
@@ -189,7 +190,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
                 </li>)}</ul>
               </div>}
               <p className="text-meta text-muted">Found counts may overlap between searches; do not add them up as unique postings. New to agent is counted at each search, before the shared batch is deduplicated and scored. Candidates retain the search names used when found, even after renaming or deletion.</p>
-              <p className="text-meta text-muted">Each enabled search asks every portal switched on that covers its country for its first page; the Bundesagentur für Arbeit is never asked. Each portal takes at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests in a rolling 24 hours, including failed attempts, on top of its own plan. A run waits until the whole batch fits; manual runs also wait at least an hour after the previous run. Each run shares a limit of {view.maxScores} AI scores{view.autoDraft ? ` and ${view.maxDrafts} automatic drafts` : "; automatic drafts are off"} across all searches; what it doesn&apos;t score stays in Positions unscored.</p>
+              <p className="text-meta text-muted">Each enabled search asks every portal switched on that covers its country for its first page; the Bundesagentur für Arbeit is never asked. Each portal takes at most {AGENT_MAX_SOURCE_REQUESTS_PER_DAY} requests in a rolling 24 hours, including failed attempts, on top of its own plan. A run waits until the whole batch fits; manual runs also wait at least an hour after the previous run. {view.discoveryOnly ? "Discovery only: all eligible results stay in Positions. No automatic scoring or drafting." : <>Each run shares a limit of {view.maxScores} AI scores{view.autoDraft ? ` and ${view.maxDrafts} automatic drafts` : "; automatic drafts are off"} across all searches; what it doesn&apos;t score stays in Positions unscored.</>}</p>
             </section>
           </div>
         </details>
@@ -215,7 +216,7 @@ export function AgentScreen({ view, tab = "drafts" }: { view: AgentView; tab?: A
           {shown.length === 0 ? (
             <p className="mx-5 my-4 rounded-card border border-line-card bg-card px-5 py-4 text-sm text-muted">
               {tab === "drafts"
-                ? view.autoDraft
+                ? view.discoveryOnly ? "Discovery only does not create drafts. Review Positions with Claude Code or Codex." : view.autoDraft
                   ? "No drafts yet. After a run, the best new postings get a draft here."
                   : "No drafts yet. Prepare one from Best finds, or let the agent prepare them in Settings → Job agent."
                 : tab === "finds"
