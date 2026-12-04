@@ -44,7 +44,7 @@ export default async function AuthorizePage({ searchParams }: PageProps<"/oauth/
                 <li>read the text (including contact details) of a resume you explicitly prepared for it and stage a profile import for your review</li>
               </ul>
               <p className="text-muted">
-                It can never send an application or an email, or delete anything. Allow it only if you&apos;ve just added Dossier to{" "}
+                It can never send an application or an email, or delete your profile or applications. Allow it only if you&apos;ve just added Dossier to{" "}
                 {checked.clientName} yourself: it sends you back to <strong className="text-ink">{new URL(checked.redirectUri).host}</strong>.
                 Disconnect every app in Settings → MCP connector at any time.
               </p>

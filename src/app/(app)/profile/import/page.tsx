@@ -17,6 +17,7 @@ export default async function ProfileImportPage({ searchParams }: PageProps<"/pr
   const [aiReady, ai, settings, profiles, levels] = await Promise.all([isAiConfigured(), loadAiConfig(), loadSettings(), listProfiles(), loadProfileLevels(profileId)]);
   return (
     <ProfileImport
+      key={`${profileId}:${typeof job === "string" ? job : typeof source === "string" ? source : ""}`}
       profileId={profileId}
       profileName={profiles.length > 1 ? profiles.find((entry) => entry.id === profileId)?.name : undefined}
       needsLevels={!levels}

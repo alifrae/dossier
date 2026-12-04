@@ -117,12 +117,16 @@ export function ConnectorSection({
               In Claude&apos;s command-line app: <code className="font-mono text-label">claude mcp add --transport http dossier {address}</code>, then{" "}
               <code className="font-mono text-label">/mcp</code> to sign in.
             </p>
+            <p className="text-meta text-muted">
+              In Codex: <code className="font-mono text-label">codex mcp add dossier --url {address}</code>, then{" "}
+              <code className="font-mono text-label">codex mcp login dossier</code> to sign in.
+            </p>
             {!publicHttps && (
               <p role="note" className="rounded-card bg-warning-surface px-4 py-3 text-meta text-warning">
                 {local ? "This is a local address. " : "This address isn't HTTPS. "}
                 Claude on the web, Desktop and mobile, and apps in the cloud such as n8n Cloud, reach Dossier from their own servers, so they need a public HTTPS
                 address (set <code className="font-mono text-label">DOSSIER_PUBLIC_URL</code> if Dossier is reached at another one). Claude&apos;s command-line
-                app on the computer Dossier runs on can use this one.
+                app and Codex CLI on the computer Dossier runs on can use this one.
               </p>
             )}
           </Card>
