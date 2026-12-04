@@ -17,7 +17,7 @@ export async function saveSettings(changes: Partial<SettingsData>, db?: Prisma.T
   if (!db) return prisma.$transaction((tx) => saveSettings(changes, tx));
   for (const [key, change] of Object.entries(changes)) {
     if (change === undefined) continue;
-    const value = settingValue(change);
+    const value = key === "docLanguage" && change === null ? "__posting" : settingValue(change);
     if (value === null) await db.setting.deleteMany({ where: { key } });
     else await db.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
   }

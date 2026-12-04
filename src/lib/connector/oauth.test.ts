@@ -44,6 +44,12 @@ describe("the Claude connector's sign-in (#221)", () => {
     expect(allowedRedirect("https://evil.example/api/mcp/auth_callback")).toBe(false);
     expect(allowedRedirect("https://claude.ai/api/mcp/auth_callback/../evil")).toBe(false);
     expect(allowedRedirect("http://localhost:33418/other")).toBe(false);
+    expect(allowedRedirect("http://127.0.0.1:33418/callback/AbC123_-xyZ0")).toBe(true);
+    expect(allowedRedirect("http://localhost:33418/callback/AbC123_-xyZ0")).toBe(true);
+    expect(allowedRedirect("http://evil.example:33418/callback/AbC123_-xyZ0")).toBe(false);
+    expect(allowedRedirect("http://127.0.0.1:33418/callback/short")).toBe(false);
+    expect(allowedRedirect("http://127.0.0.1:33418/callback/AbC123_-xyZ0?next=evil")).toBe(false);
+    expect(allowedRedirect("http://user@127.0.0.1:33418/callback/AbC123_-xyZ0")).toBe(false);
     expect(allowedRedirect("https://localhost/callback")).toBe(false);
     expect(allowedRedirect("not a url")).toBe(false);
   });

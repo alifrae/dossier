@@ -3,9 +3,10 @@ import "server-only";
 import { McpServer, type CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { ApplicationStatus, DocumentKind } from "@/generated/prisma/enums";
+import { ApplicationStatus, DocumentKind, JobStatus } from "@/generated/prisma/enums";
 import { approveCandidate } from "@/lib/agent/draft";
 import { isAiUsable } from "@/lib/ai/config";
+import { answerSchema, checkedProfile } from "@/lib/ai/tasks/extract-profile";
 import { profileForPrompt } from "@/lib/ai/tasks/prompt-parts";
 import { factorsFrom } from "@/lib/ai/tasks/score-posting";
 import { unitsSchema } from "@/lib/application-data";
@@ -25,6 +26,7 @@ import {
   type SearchQuery,
   type ShownPosting,
 } from "@/lib/job-search/search";
+import { importProfileJob } from "@/lib/jobs/import-profile";
 import { getJob, startJob } from "@/lib/jobs/runner";
 import { withoutPrivateParts } from "@/lib/letter-frame";
 import { coverageOf, fitWords } from "@/lib/posting-coverage";
@@ -40,6 +42,10 @@ import { levelsProblem, listProfiles, loadProfileLevels, loadProfileSettings, lo
 import { LOCATION_FITS, SENIORITY_FITS } from "@/lib/scoring/factors";
 import { MAX_LINES } from "@/lib/scoring/posting-lines";
 import { EDUCATION_LEVELS, EXTRA_LEVELS, LOCATION_OPTIONS, REQUIREMENT_KINDS, SENIORITY_OPTIONS, seniorityAndLocation, WORK_LEVELS } from "@/lib/scoring/questions";
+import { MAX_RESUME_CHARACTERS } from "@/lib/resume-text";
+import { enforceExplicitLanguageLevels } from "@/lib/scoring/language-requirements";
+import { loadSettings } from "@/lib/settings-data";
+import { withoutNul } from "@/lib/without-nul";
 import { statusInfo } from "@/lib/status";
 import { applyStatusChange } from "@/lib/status-changes";
 import { appVersion } from "@/lib/version";
@@ -92,7 +98,7 @@ function postingLine(posting: ShownPosting | FoundPosting, number: number) {
 /** "product designer in Berlin (remote only, entry level)": what search_jobs searched. */
 function searchedLine(query: SearchQuery, country: string): string {
   const level = EXPERIENCE_LEVELS.find((option) => option.value === experienceAskedFor(query));
-  const notes = [query.remoteOnly ? "remote only" : "", level ? level.label.toLowerCase() : ""].filter(Boolean);
+  const notes = [query.remoteOnly ? "remote only" : "", query.partTimeOnly ? "part-time requested" : "", level ? level.label.toLowerCase() : ""].filter(Boolean);
   return `${query.keywords} in ${query.place || country}${notes.length > 0 ? ` (${notes.join(", ")})` : ""}`;
 }
 
@@ -225,21 +231,65 @@ export function createDossierServer(origin: string): McpServer {
     async (input) => {
       const chosen = await profileNamed(input.profile);
       if ("error" in chosen) return failure(chosen.error);
-      const [profile, own, all, levels, { workplace }] = await Promise.all([
+      const [profile, own, all, levels, { workplace }, settings] = await Promise.all([
         loadProfile(chosen.id),
         loadProfileSettings(chosen.id),
         listProfiles(),
         loadProfileLevels(chosen.id),
         loadProfileWorkplace(chosen.id),
+        loadSettings(),
       ]);
       // What save_job_scores judges seniority and location against, as Dossier's scoring models read it.
       const target = levels ? seniorityAndLocation({ data: profile, levels, workplace }) : null;
       return text({
         profile: chosen.name,
+        document_language: settings.docLanguage ?? "posting language",
         ...(all.length > 1 ? { profiles: all.map((entry) => entry.name) } : {}),
         ...JSON.parse(profileForPrompt(withoutSectionsOff(profile, own.resumeSections))),
         ...(target ? { jobsItsFor: target.seniority.levels, yearsOfPaidWork: target.seniority.yearsOfPaidWork, whereItWantsToWork: target.location } : {}),
         link: linkTo(`/profile?profile=${chosen.id}`),
+      });
+    },
+  );
+
+  server.registerTool(
+    "prepare_profile_import",
+    {
+      title: "Prepare a resume import for review",
+      description:
+        "After the user explicitly asks to import their own resume, read the supplied file's text in the client. Pass its exact text and extracted facts, in the original language, without inventing anything. Dossier checks the extraction against that text and creates a review link. It never changes the profile until the user approves in Dossier. Unknown values must be null or empty.",
+      inputSchema: z.object({
+        profile: profileInput,
+        resume_text: z.string().trim().min(80).max(MAX_RESUME_CHARACTERS),
+        extracted: answerSchema,
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async ({ profile, resume_text, extracted }) => {
+      const chosen = await profileNamed(profile);
+      if ("error" in chosen) return failure(chosen.error);
+      if (JSON.stringify(extracted).length > 100_000) return failure("The extracted resume is too large.");
+      const resume = withoutNul(resume_text);
+      const result = importProfileJob.result.parse({
+        profile: checkedProfile(withoutNul(extracted), resume, new Date()),
+        readWith: "mcp-profile-import@1",
+      });
+      // Reuse the native review/apply path. Never write profile rows here.
+      const job = await prisma.job.create({
+        data: {
+          type: importProfileJob.type,
+          key: "profile-import",
+          status: JobStatus.DONE,
+          input: { resume },
+          result,
+          finishedAt: new Date(),
+        },
+        select: { id: true },
+      });
+      return text({
+        status: "awaiting_review",
+        message: "Open the link to compare the extraction with the original resume and choose Merge or Replace. Nothing was added to the profile yet.",
+        link: linkTo(`/profile/import?profile=${encodeURIComponent(chosen.id)}&job=${job.id}`),
       });
     },
   );
@@ -256,6 +306,7 @@ export function createDossierServer(origin: string): McpServer {
         place: z.string().max(200).optional().describe("City or region. Defaults to the profile's city. Use '' for the whole country."),
         country: z.string().max(60).optional().describe("Country name or ISO code, e.g. 'Germany' or 'de'. Defaults to the profile's country."),
         remote_only: z.boolean().optional().describe("Only remote postings."),
+        part_time_only: z.boolean().optional().describe("Request part-time vacancies; some portals do not support this filter, so verify actual hours."),
         radius_km: z.literal(RADII_KM).optional(),
         posted_within: z.enum(POSTED).optional().describe("any, day, 3days, week or month. Defaults to month."),
         experience: z
@@ -279,6 +330,7 @@ export function createDossierServer(origin: string): McpServer {
         country,
         radiusKm: input.radius_km ?? DEFAULT_RADIUS_KM,
         remoteOnly,
+        ...(input.part_time_only ? { partTimeOnly: true } : {}),
         postedWithin: input.posted_within ?? "month",
         // Left out rather than "any", as Find jobs does (public issue 100).
         ...(input.experience ? { experience: input.experience } : {}),
@@ -354,6 +406,7 @@ export function createDossierServer(origin: string): McpServer {
       const search = search_id ? await prisma.postingSearch.findUnique({ where: { id: search_id }, select: { id: true } }) : null;
       if (search_id && !search) return failure("That search is no longer kept. Search again.");
       const kept = search ? await postingsOfSearch(search.id) : [];
+      const { languages } = await loadProfile(chosen.id);
       const saved: { number?: number; posting_id?: string; title: string; covered: string; fit: string }[] = [];
       const missing: (number | string)[] = [];
       for (const entry of scores) {
@@ -371,8 +424,10 @@ export function createDossierServer(origin: string): McpServer {
           evidence: requirement.evidence ?? "",
           skill: requirement.skill ?? "",
         }));
-        const fit = fitFromAnswers(factorsFrom({ ...entry, requirements }, entry.requirements.map((requirement) => requirement.text)));
-        await saveScore(posting, fit, WRITTEN_IN_CLAUDE, chosen.id);
+        const factors = factorsFrom({ ...entry, requirements }, entry.requirements.map((requirement) => requirement.text));
+        const checked = enforceExplicitLanguageLevels(factors, languages);
+        const fit = fitFromAnswers(checked);
+        await saveScore(posting, fit, checked === factors ? WRITTEN_IN_CLAUDE : `${WRITTEN_IN_CLAUDE} + language-level-guard@1`, chosen.id);
         const coverage = coverageOf(fit);
         saved.push({ number: entry.number, posting_id: entry.posting_id, title: posting.title, covered: `${coverage.hit} of ${coverage.total}`, fit: fitWords(coverage) });
       }

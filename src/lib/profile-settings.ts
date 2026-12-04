@@ -11,7 +11,7 @@ const profileSettingsSchema = z.object({
   /** The Base resume's theme. loadProfileSettings() reads a deleted one as Editorial. */
   baseThemeId: z.string().catch(DEFAULT_BASE_THEME),
   /** The Base resume's language, for its headings and dates; null means English, with the direction read from the profile. */
-  resumeLanguage: z.string().nullable().catch(null),
+  resumeLanguage: z.string().nullable().catch("German"),
   /** The Base resume's sections: their order, which are off, and the headings it renames (#297, #339). */
   resumeSections: json(sectionLayoutSchema).catch(DEFAULT_SECTION_LAYOUT),
   /** "Fit to one page" on the Base resume (public issue 69): spacing, then type, tightened until it fits. */
@@ -46,7 +46,8 @@ export function profileSettingValues(current: unknown, changes: Partial<ProfileS
   }
   for (const [key, change] of Object.entries(changes)) {
     if (change === undefined) continue;
-    if (change === null) delete values[key];
+    if (key === "resumeLanguage" && change === null) values[key] = "English";
+    else if (change === null) delete values[key];
     else values[key] = typeof change === "object" ? JSON.stringify(change) : String(change);
   }
   return values;

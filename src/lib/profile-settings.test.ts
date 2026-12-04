@@ -7,7 +7,7 @@ describe("a profile's own settings (E24-1)", () => {
   it("reads nothing stored as the defaults the global settings had", () => {
     expect(profileSettingsFrom({})).toEqual({
       baseThemeId: "editorial",
-      resumeLanguage: null,
+      resumeLanguage: "German",
       resumeSections: DEFAULT_SECTION_LAYOUT,
       fitBaseResume: false,
       skillOrder: "relevance",
@@ -28,6 +28,7 @@ describe("a profile's own settings (E24-1)", () => {
   it("stores changes as text over what's there, and forgets a null", () => {
     expect(profileSettingValues({ baseThemeId: "custom-1", resumeLanguage: "German" }, { fitBaseResume: true, resumeLanguage: null, resumeSections: { order: ["skills"], off: [] } })).toEqual({
       baseThemeId: "custom-1",
+      resumeLanguage: "English",
       fitBaseResume: "true",
       resumeSections: '{"order":["skills"],"off":[]}',
     });

@@ -47,7 +47,10 @@ export function allowedRedirect(uri: string, added: readonly string[] = []): boo
   if (HOSTED_CALLBACKS.has(uri) || added.includes(uri)) return true;
   try {
     const url = new URL(uri);
-    return url.protocol === "http:" && isLoopback(url) && url.pathname === "/callback";
+    // Codex uses a server-specific 12-character base64url callback ID.
+    // Keep the exception confined to HTTP loopback and these exact paths.
+    return url.protocol === "http:" && isLoopback(url) && !url.username && !url.password && !url.hash && !url.search &&
+      (url.pathname === "/callback" || /^\/callback\/[A-Za-z0-9_-]{12}$/.test(url.pathname));
   } catch {
     return false;
   }
@@ -57,7 +60,13 @@ const isLoopback = (url: URL) => url.hostname === "localhost" || url.hostname ==
 
 /** Whether `redirectUri` is one of Claude's, which then needs no other name. */
 export function isClaudeRedirect(redirectUri: string): boolean {
-  return allowedRedirect(redirectUri);
+  if (HOSTED_CALLBACKS.has(redirectUri)) return true;
+  try {
+    const url = new URL(redirectUri);
+    return allowedRedirect(redirectUri) && url.pathname === "/callback";
+  } catch {
+    return false;
+  }
 }
 
 /** Other apps' callback addresses, added in Settings → MCP connector (#281). */
@@ -84,7 +93,8 @@ function sameRedirect(registered: string, given: string): boolean {
   try {
     const a = new URL(registered);
     const b = new URL(given);
-    return isLoopback(a) && isLoopback(b) && a.hostname === b.hostname && a.pathname === b.pathname && a.protocol === b.protocol;
+    return isLoopback(a) && isLoopback(b) && a.hostname === b.hostname && a.pathname === b.pathname && a.protocol === b.protocol &&
+      a.search === b.search && a.hash === b.hash && !a.username && !a.password && !b.username && !b.password;
   } catch {
     return false;
   }

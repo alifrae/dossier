@@ -134,6 +134,20 @@ The [wiki](https://github.com/AienTech/dossier/wiki) has what comes after instal
 
 Join [Dossier on Discord](https://discord.gg/4pfxADVSf9), where people looking for work help each other get hired: job markets country by country, honest resume feedback, interview practice, and help setting Dossier up. Bugs still go to [GitHub issues](https://github.com/AienTech/dossier/issues/new/choose), so they don't get lost.
 
+## German-first local workflow (fork)
+
+This fork defaults base resume headings and generated documents to German. Select English in Base resume's language control or Settings → Documents → Write documents in. The interface remains English. The posting-language option is still available.
+
+Use an authenticated Claude Code or Codex CLI as an MCP client, rather than routing consumer subscription credentials through Dossier's AI backend. In Settings → MCP connector, enable the connector and authorize the client through its own login flow. For local development at port 3000:
+
+```powershell
+claude mcp add --transport http dossier http://localhost:3000/api/mcp
+codex mcp add dossier --url http://localhost:3000/api/mcp
+codex mcp login dossier
+```
+
+With a text-readable resume supplied directly to the agent, ask it to call `prepare_profile_import` with the exact source text and extracted facts. Open the returned review link in Dossier, compare with the original, then explicitly merge or replace. No API key is required for this MCP workflow; the agent provider receives the resume text. The built-in file upload and scheduled Job Agent still require their own configured AI provider. For searches, use `search_jobs` with `part_time_only: true`, check actual hours, score and save application drafts. Do not send applications automatically.
+
 ## Known limitations
 
 - **Desktop only:** made for a laptop or desktop browser, not for phones.

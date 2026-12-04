@@ -120,6 +120,24 @@ const answers = {
 };
 
 describe("the Claude connector's tools (#221)", () => {
+  it("stages an imported resume without changing the profile or requiring an AI provider", async () => {
+    const resume = "Jane Candidate\nBuchhalterin bei Example GmbH 2021\nRechnungsprüfung, Kontierung und Monatsabschluss.";
+    const before = await prisma().profile.findUniqueOrThrow({ where: { id: TEST_PROFILE_ID } });
+    const answer = await tool("prepare_profile_import", {
+      resume_text: resume,
+      extracted: {
+        basics: { name: "Jane Candidate", headline: null, email: null, phone: null, dob: null, website: null, address: null, city: null, country: null, linkedin: null, summary: null },
+        skills: ["Rechnungsprüfung"],
+        languages: [], experience: [], projects: [], education: [], certifications: [], publications: [], references: [], levels: null,
+      },
+    });
+    expect(answer.isError).toBe(false);
+    expect(answer.json).toMatchObject({ status: "awaiting_review", link: expect.stringContaining("/profile/import?profile=") });
+    const job = await prisma().job.findFirstOrThrow({ where: { type: "import-profile", status: "DONE" } });
+    expect(job.result).toMatchObject({ profile: { basics: { name: "Jane Candidate" }, skills: [{ name: "Rechnungsprüfung", found: true }] } });
+    expect(await prisma().profile.findUniqueOrThrow({ where: { id: TEST_PROFILE_ID } })).toEqual(before);
+  });
+
   it("lists the applications, newest first, by status, and reads one without notes, sender or signature", async () => {
     const all = await tool("list_applications");
     expect(all.json.length).toBeGreaterThan(3);
