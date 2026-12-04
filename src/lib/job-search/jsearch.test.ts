@@ -35,6 +35,13 @@ describe("JSearch search", () => {
     });
   });
 
+  it("uses the native part-time filter, including with an internship level", async () => {
+    const requests = stubFetch(() => json(jsearchV2Page));
+    await jsearch.search({ ...query, partTimeOnly: true }, ninja, null);
+    await jsearch.search({ ...query, partTimeOnly: true, experience: "intern" }, rapid, null);
+    expect(requests.map(({ url }) => url.searchParams.getAll("employment_types"))).toEqual([["PARTTIME"], ["PARTTIME"]]);
+  });
+
   it("asks for the level as far as JSearch can filter it (public issue 59)", async () => {
     const requests = stubFetch(() => json(jsearchV2Page));
     await jsearch.search({ ...query, experience: "intern" }, ninja, null);

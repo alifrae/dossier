@@ -72,6 +72,8 @@ export const searchQuerySchema = z.object({
   /** Null for any distance: no radius is sent, for a portal where one breaks the search (public #138). */
   radiusKm: z.literal(RADII_KM).nullable(),
   remoteOnly: z.boolean(),
+  /** Optional for compatibility with saved searches before this filter. */
+  partTimeOnly: z.boolean().optional(),
   postedWithin: z.enum(POSTED_VALUES),
   /** Missing in searches from before 1.12.0, which means any. */
   experience: z.enum(LEVEL_VALUES).optional(),
@@ -216,6 +218,7 @@ export function searchChips(query: SearchQuery, countryName: string, source?: st
     query.place ? (withoutKm ? query.place : `${query.place} + ${query.radiusKm} km`) : "",
     countryName,
     query.remoteOnly ? "Remote only" : "",
+    query.partTimeOnly ? "Part-time search" : "",
     levels.length > 1 ? `${levels[0]} to ${levels.at(-1)}` : (levels[0] ?? ""),
     posted && posted.value !== "any" ? posted.label : "Any time",
   ].filter(Boolean);
@@ -227,7 +230,7 @@ export function describeSearch(query: SearchQuery, countryName: string, source?:
   const posted = POSTED_WITHIN.find((option) => option.value === query.postedWithin);
   const levels = (experienceRangeAskedFor(query) ?? []).map((value) => EXPERIENCE_LEVELS.find((option) => option.value === value)!.label);
   const level = levels.length > 1 ? `${levels[0]} to ${levels.at(-1)}` : (levels[0] ?? "");
-  return [query.keywords, where, query.remoteOnly ? "Remote only" : "", posted && posted.value !== "any" ? posted.label : "", level].filter(Boolean).join(" · ");
+  return [query.keywords, where, query.remoteOnly ? "Remote only" : "", query.partTimeOnly ? "Part-time search" : "", posted && posted.value !== "any" ? posted.label : "", level].filter(Boolean).join(" · ");
 }
 
 /** Identifies a posting across searches. */
@@ -284,6 +287,7 @@ export function queryFromParams(params: Record<string, string | string[] | undef
     country: /^[a-z]{2}$/.test(country) ? country : "",
     radiusKm: one(params.radius) === "any" ? null : (RADII_KM.find((km) => km === radius) ?? DEFAULT_RADIUS_KM),
     remoteOnly: one(params.remote) === "1",
+    ...(one(params.partTime) === "1" ? { partTimeOnly: true } : {}),
     postedWithin: posted ?? "any",
     ...(level && level !== "any" ? { experience: level } : {}),
     ...(level && level !== "any" && levelTo && levelTo !== "any" && levelTo !== level ? { experienceTo: levelTo } : {}),
@@ -423,6 +427,7 @@ export function searchHref(query: SearchQuery): string {
   if (query.country) params.set("country", query.country);
   if (query.radiusKm !== DEFAULT_RADIUS_KM) params.set("radius", query.radiusKm === null ? "any" : String(query.radiusKm));
   if (query.remoteOnly) params.set("remote", "1");
+  if (query.partTimeOnly) params.set("partTime", "1");
   if (query.postedWithin !== "any") params.set("posted", query.postedWithin);
   const levels = experienceRangeAskedFor(query);
   if (levels) {

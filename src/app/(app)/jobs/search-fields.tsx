@@ -111,6 +111,12 @@ export function SearchFields({
           </option>
         ))}
       </Select>
+      <Checkbox
+        label="Part-time search"
+        checked={value.partTimeOnly ?? false}
+        onChange={(event) => onChange({ partTimeOnly: event.target.checked || undefined })}
+        hint="Uses the native part-time filter on JSearch and Adzuna. Other portals may return full-time jobs; check the posting. On JSearch, this takes priority over the internship employment-type filter."
+      />
       {value.experience && value.experience !== "any" && (
         <Select
           label="Up to"

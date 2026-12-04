@@ -37,6 +37,13 @@ describe("Adzuna search", () => {
     });
   });
 
+  it("uses the native part-time filter independently of remote search", async () => {
+    const requests = stubFetch(() => json(adzunaPage));
+    await adzuna.search({ ...query, partTimeOnly: true, remoteOnly: true }, credentials, null);
+    expect(requests[0].url.searchParams.get("part_time")).toBe("1");
+    expect(requests[0].url.searchParams.get("what")).toBe("product designer remote");
+  });
+
   it("adds “remote” to the words, having no remote filter, and leaves out what isn't asked", async () => {
     const requests = stubFetch(() => json(adzunaPage));
     await adzuna.search({ ...query, place: "", remoteOnly: true, postedWithin: "any" }, credentials, "page:3", { baseUrl: "http://127.0.0.1:3998/adzuna" });
