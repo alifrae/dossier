@@ -148,6 +148,10 @@ codex mcp login dossier
 
 In Profile → Import from a resume, upload a text-readable PDF and select Prepare for Claude Code or Codex. Copy the generated prompt into your authenticated agent; it reads the uploaded text with `get_resume_import` and stages the checked extraction with `prepare_profile_import`. Open the returned review link, compare with the original, then explicitly merge or replace. Alternatively the agent can stage a resume supplied directly in its chat. No separate API key is required for the MCP workflow; the agent provider receives the resume text. The built-in automatic reading and scheduled Job Agent still require their own configured AI provider. For searches, use `search_jobs` with `part_time_only: true`, check actual hours, score and save application drafts. Do not send applications automatically.
 
+## Job eligibility in the German-first fork
+
+Searches enforce the requested posting age and explicit part-time evidence at the common search boundary, before results reach Positions, MCP or the daily agent. For German city/radius searches an offline place-centre lookup and available provider coordinates check the straight-line radius. An approximate 2 km boundary band and unresolved places are unverified, not confirmed. Distances are not commuting or driving times. Optional weekly hours are checked when explicitly stated; partial overlap is unverified. For manual review use the separate Unverified only search. The daily agent never runs that review mode. Portal notes count eligible, unverified and rejected results. Results already saved by older searches are not retroactively changed. Unknown expiry and actual vacancy availability still require checking the employer's posting. Outside Germany the radius is still the portal's estimate. See the [coordinate data sources](src/lib/job-search/german-places.SOURCES.md).
+
 ## Known limitations
 
 - **Desktop only:** made for a laptop or desktop browser, not for phones.

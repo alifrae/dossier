@@ -74,6 +74,10 @@ export const searchQuerySchema = z.object({
   remoteOnly: z.boolean(),
   /** Optional for compatibility with saved searches before this filter. */
   partTimeOnly: z.boolean().optional(),
+  minWeeklyHours: z.number().int().min(1).max(60).optional(),
+  maxWeeklyHours: z.number().int().min(1).max(60).optional(),
+  /** Separate review search; never used by the unattended Job Agent. */
+  unverifiedOnly: z.boolean().optional(),
   postedWithin: z.enum(POSTED_VALUES),
   /** Missing in searches from before 1.12.0, which means any. */
   experience: z.enum(LEVEL_VALUES).optional(),
@@ -139,6 +143,8 @@ export type SearchPage = {
   next: string | null;
   /** Said with the portal's count, in words for the screen: "Couldn't read acme." */
   note?: string;
+  /** Transient provider facts used only while validating the search page. */
+  eligibilityEvidence?: Record<string, import("./eligibility").EligibilityEvidence>;
 };
 
 /**
@@ -219,6 +225,8 @@ export function searchChips(query: SearchQuery, countryName: string, source?: st
     countryName,
     query.remoteOnly ? "Remote only" : "",
     query.partTimeOnly ? "Part-time search" : "",
+    query.minWeeklyHours !== undefined || query.maxWeeklyHours !== undefined ? `${query.minWeeklyHours ?? 1}–${query.maxWeeklyHours ?? 60} h/week` : "",
+    query.unverifiedOnly ? "Unverified only" : "",
     levels.length > 1 ? `${levels[0]} to ${levels.at(-1)}` : (levels[0] ?? ""),
     posted && posted.value !== "any" ? posted.label : "Any time",
   ].filter(Boolean);
@@ -230,7 +238,7 @@ export function describeSearch(query: SearchQuery, countryName: string, source?:
   const posted = POSTED_WITHIN.find((option) => option.value === query.postedWithin);
   const levels = (experienceRangeAskedFor(query) ?? []).map((value) => EXPERIENCE_LEVELS.find((option) => option.value === value)!.label);
   const level = levels.length > 1 ? `${levels[0]} to ${levels.at(-1)}` : (levels[0] ?? "");
-  return [query.keywords, where, query.remoteOnly ? "Remote only" : "", query.partTimeOnly ? "Part-time search" : "", posted && posted.value !== "any" ? posted.label : "", level].filter(Boolean).join(" · ");
+  return [query.keywords, where, query.remoteOnly ? "Remote only" : "", query.partTimeOnly ? "Part-time search" : "", query.unverifiedOnly ? "Unverified only" : "", posted && posted.value !== "any" ? posted.label : "", level].filter(Boolean).join(" · ");
 }
 
 /** Identifies a posting across searches. */
@@ -272,6 +280,12 @@ export function linkKey(link: string): string {
 
 const one = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value) ?? "";
 
+function hoursFromParams(params: Record<string, string | string[] | undefined>): Pick<SearchQuery, "minWeeklyHours" | "maxWeeklyHours"> {
+  const min = searchQuerySchema.shape.minWeeklyHours.safeParse(Number(one(params.minHours)));
+  const max = searchQuerySchema.shape.maxWeeklyHours.safeParse(Number(one(params.maxHours)));
+  return { ...(min.success ? { minWeeklyHours: min.data } : {}), ...(max.success ? { maxWeeklyHours: max.data } : {}) };
+}
+
 /** The search in the URL, or null when there's none (no keywords). */
 export function queryFromParams(params: Record<string, string | string[] | undefined>): SearchQuery | null {
   const keywords = one(params.q).trim();
@@ -288,6 +302,8 @@ export function queryFromParams(params: Record<string, string | string[] | undef
     radiusKm: one(params.radius) === "any" ? null : (RADII_KM.find((km) => km === radius) ?? DEFAULT_RADIUS_KM),
     remoteOnly: one(params.remote) === "1",
     ...(one(params.partTime) === "1" ? { partTimeOnly: true } : {}),
+    ...(one(params.unverified) === "1" ? { unverifiedOnly: true } : {}),
+    ...hoursFromParams(params),
     postedWithin: posted ?? "any",
     ...(level && level !== "any" ? { experience: level } : {}),
     ...(level && level !== "any" && levelTo && levelTo !== "any" && levelTo !== level ? { experienceTo: levelTo } : {}),
@@ -428,6 +444,9 @@ export function searchHref(query: SearchQuery): string {
   if (query.radiusKm !== DEFAULT_RADIUS_KM) params.set("radius", query.radiusKm === null ? "any" : String(query.radiusKm));
   if (query.remoteOnly) params.set("remote", "1");
   if (query.partTimeOnly) params.set("partTime", "1");
+  if (query.minWeeklyHours !== undefined) params.set("minHours", String(query.minWeeklyHours));
+  if (query.maxWeeklyHours !== undefined) params.set("maxHours", String(query.maxWeeklyHours));
+  if (query.unverifiedOnly) params.set("unverified", "1");
   if (query.postedWithin !== "any") params.set("posted", query.postedWithin);
   const levels = experienceRangeAskedFor(query);
   if (levels) {
